@@ -1,0 +1,52 @@
+# Streambert TV preview
+
+## Install and update
+
+Download the signed APK from [TV releases](https://github.com/Huythvu/streambert/releases). The signed edition starts at 0.3.3. The 0.1–0.3.2 debug previews require a one-time uninstall before switching signing keys. Uninstalling removes local data. Keep your TMDB token available and record any saved titles first.
+
+Open the gear, then **Updates**. The initial TMDB setup screen also has this button. Preview includes prereleases. Stable excludes them. Checks run on launch or resume at most once per six hours after a successful check. Manual checks ignore skipped versions. Android may require permission to install from Streambert. After granting permission, return and choose **Update now** again, then confirm in Android’s installer. Do not uninstall a signed release to update it.
+
+## Publish a TV release
+
+The Windows maintainer increments versionCode and versionName in app/build.gradle.kts and adds releases/tv-vX.Y.Z.md. Use a fresh three-part version for every publication, including stable promotions. Commit and push tv/compose-preview. With JDK 17, Android SDK 35, PowerShell and authenticated GitHub CLI available, run `./scripts/Release-TV.ps1` or add `-Stable` for a version without the -preview suffix. The script tests and builds before signing locally and publishing. The private key stays off GitHub. Signing requires the original Windows user profile and the signing directory in LocalAppData/StreambertTV. Back up the keystore and recovery password separately in secure storage before migrating computers. The DPAPI file alone is not portable.
+
+The updater reads the first 100 GitHub releases and considers published tv-vX.Y.Z tags with an uploaded Streambert-TV-CODE.apk asset and a GitHub SHA-256 digest. CODE is Android's integer versionCode. The app checks package identity, version and signer before offering the file to the system installer.
+
+Open the repository root in Android Studio with JDK 17, Android SDK 35 and Build Tools 35.0.0. The Gradle project builds only the Android app. The older Electron files are still present for reference during this prototype.
+
+On Windows run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. On macOS or Linux run `./gradlew :app:assembleDebug :app:testDebugUnitTest`.
+
+Install the debug APK on Android TV 8.0 or later with `adb install -r app/build/outputs/apk/debug/app-debug.apk` on a connected test device. Launch Streambert from the TV launcher.
+
+## Play a movie in 0.3
+
+Version 0.3.1 fixes a collapsed WebView viewport. For playback regression checks, inspect the emulator window directly. Verify a visible scene, pause and seek ten seconds, and check that the picture changes. The decoder clock can advance even when video height is zero. Protected Android screenshots alone cannot confirm a black screen.
+
+Select a TMDB movie and choose **Play**. **Source** sets a persistent preference for all movies. From 0.3.2, Auto starts with Vidrift, then tries Vidnest and finally Aether if the page fails or no moving video is detected within about 26 seconds per provider. A manual selection stays on that provider. Press Up to switch early, then choose Play from details. Press OK to toggle pause, Left or Right to seek 10 seconds, and Back to return to the movie.
+
+Web players receive the numeric TMDB movie ID and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Auto only changes providers before playback starts.
+
+**Source → Open direct link in Media3** still plays your own HTTPS MP4 or HLS link. Streambert doesn't save this URL. A provider page is HTML, so it uses Android System WebView instead of Media3. The web-player path does not yet save resume progress.
+
+Desktop references are `src/utils/api.js` (source list, default and URL options), `src/utils/useSourceId.js` (ID mapping), `src/pages/MoviePage.jsx` (player lifecycle), and `index.js` (Electron interception). The three selected routes require only a TMDB ID. DeVideoSrc and KinoHub require alternate IDs, VidSrc and Frembed depend on desktop interception, and HiAnime is a separate workflow. Vidfast and Vidlove failed initial connectivity checks.
+
+## Connect TMDB
+
+1. Scan the TV code on a phone or open [TMDB API settings](https://www.themoviedb.org/settings/api). Sign in and copy the **API Read Access Token**. The shorter API key and a TMDB password will not work. The QR contains only the settings URL.
+2. Select **Enter token**. Use the keyboard of a [paired Google TV remote](https://support.google.com/chromecast/answer/11221499) to paste if supported. A hardware keyboard or the on-screen keyboard also works. Confirm with **Connect**. Avoid sharing the credential in chats or screenshots.
+3. Streambert tests the token against weekly trending movies. If the connection drops, retry in the same dialog. The app encrypts the validated token with an Android Keystore key. Open the gear to replace or forget it. A failed replacement leaves the previous token intact.
+4. Browse Trending, Popular and Top rated or select the magnifying glass to search. Each view loads one page of English-language results. Select a poster for details and save it to the local heart tab. Saved movies remain on this TV when you change tokens. TMDB provides metadata and images only.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## Offline preview smoke test
+
+Choose **Offline preview** from initial setup. Press Back from the preview home screen to return to setup.
+
+1. Confirm Resume has initial focus. Move down and across the four sample titles. Check that the backdrop and summary follow focus.
+2. Select a card. Save it, return with Back and open the heart in the left rail. Verify the title remains saved after a relaunch.
+3. Choose Restart. The sample player uses a still image and simulated timeline. Pause, advance ten seconds and return to check the remaining time. No sample film is streamed.
+4. Choose Open stream on Home. Use a direct HTTPS MP4 or HLS link you have permission to play. Test play, pause, seek and Back with the Media3 controls. The app does not persist the URL or track progress for external links.
+5. Check retry behavior with an unavailable address. Press Home during playback and confirm audio stops.
+
+The demo catalog works offline and stays separate from live movie playback. Series are pending. The app does not require the Electron process.
