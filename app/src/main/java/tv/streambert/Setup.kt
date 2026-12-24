@@ -30,8 +30,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 
-private fun settingsQr(): ImageBitmap {
-    val matrix = settingsMatrix()
+fun qrImage(matrix: com.google.zxing.common.BitMatrix): ImageBitmap {
     val pixels = IntArray(420 * 420) { if (matrix[it % 420, it / 420]) -16777216 else -1 }
     return Bitmap.createBitmap(pixels, 420, 420, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
@@ -102,6 +101,31 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
     var setup by remember { mutableStateOf(true) }
     var demo by remember { mutableStateOf(false) }
     var entering by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
+    fun connect(raw: String) {
+        if (busy) return
+        busy = true
+        error = ""
+        scope.launch {
+            try {
+                val token = cleanToken(raw)
+                val next = Tmdb(token)
+                val films = withContext(Dispatchers.IO) {
+                    val result = next.movies(Shelf.WEEK)
+                    vault.save(token)
+                    result
+                }
+                initial = films
+                client = next
+                entering = false
+                pairing = false
+                setup = false
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                error = friendlyError(e)
+            } finally { busy = false }
+        }
+    }
     val updates = remember { UpdateClient(context) }
     var showUpdates by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -115,6 +139,10 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
+            pairing -> PhonePairing(busy, error, client != null, ::connect) {
+                pairing = false
+                error = ""
+            }
             demo -> {
                 BackHandler { demo = false }
                 preview()
@@ -125,7 +153,7 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
             }
             else -> {
                 val focus = remember { FocusRequester() }
-                val qr = remember { settingsQr() }
+                val qr = remember { qrImage(settingsMatrix()) }
                 LaunchedEffect(busy, entering) { if (!busy && !entering) focus.requestFocus() }
                 BackHandler(enabled = busy || client != null) { if (!busy) { error = ""; setup = false } }
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xff151923), Color.Black))),
@@ -135,14 +163,15 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                             Label("Streambert", 20)
                             Label(if (client == null) "Connect TMDB" else "TMDB connected", 32)
-                            Label("1   Scan the code on your phone and sign in to TMDB.", 16, false)
-                            Label("2   Copy the long API Read Access Token from API settings.", 16, false)
-                            Label("3   Choose Enter token. Paste with the Google TV remote keyboard, or type on the TV.", 16, false)
+                            Label("Choose Pair with phone to send your token over home Wi-Fi, or enter it with a keyboard.", 16, false)
                             if (!entering && error.isNotEmpty()) Text(error, color = Color(0xffff9a99), fontSize = 15.sp)
                             if (busy) Label("Connecting…", 16) else {
+                                Action("Pair with phone", Icons.Default.Phone, Modifier.focusRequester(focus)) {
+                                    error = ""
+                                    pairing = true
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Action(if (client == null) "Enter token" else "Replace token", Icons.Default.Edit,
-                                        Modifier.focusRequester(focus)) { error = ""; entering = true }
+                                    Action(if (client == null) "Enter token" else "Replace token", Icons.Default.Edit) { error = ""; entering = true }
                                     Action(if (client == null) "Offline preview" else "Back to movies", Icons.Default.Home) {
                                         error = ""
                                         if (client == null) demo = true else setup = false
@@ -169,35 +198,13 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Image(qr, "Open TMDB API settings", Modifier.size(202.dp), filterQuality = FilterQuality.None)
                             Spacer(Modifier.height(12.dp))
-                            Label("themoviedb.org/settings/api", 14)
+                            Label("TMDB settings only", 14)
                         }
                     }
                 }
-                if (entering) InputDialog(true, { entering = false; error = "" }, busy, error) { raw ->
-                    if (busy) return@InputDialog
-                    busy = true
-                    error = ""
-                    scope.launch {
-                        try {
-                            val token = cleanToken(raw)
-                            val next = Tmdb(token)
-                            val films = withContext(Dispatchers.IO) {
-                                val result = next.movies(Shelf.WEEK)
-                                vault.save(token)
-                                result
-                            }
-                            initial = films
-                            client = next
-                            entering = false
-                            setup = false
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            error = friendlyError(e)
-                        } finally { busy = false }
-                    }
-                }
+                if (entering) InputDialog(true, { entering = false; error = "" }, busy, error, ::connect)
             }
         }
-        UpdatePanel(updates, showUpdates, !busy && !entering && !demo) { showUpdates = false }
+        UpdatePanel(updates, showUpdates, !busy && !entering && !demo && !pairing) { showUpdates = false }
     }
 }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Streambert TV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0c10;color:#fafafc;font:17px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:clamp(22px,6vw,36px)}
+header{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800}
+header:before{content:"";border-left:16px solid #ff3148;border-top:11px solid transparent;border-bottom:11px solid transparent}
+h1{font-size:32px;line-height:1.12;letter-spacing:-.8px;margin:32px 0 16px}
+p{color:#c3c6d1}a{color:white;font-weight:600;text-underline-offset:4px}
+label{display:block;font-weight:650;font-size:15px;margin-top:30px}
+input,button{display:block;width:100%;padding:16px;font:inherit;border-radius:12px}
+input{margin:10px 0 16px;background:#1a1c24;color:white;border:1px solid #454853}
+button{color:#101117;background:#fff;border:0;font-weight:750}
+button:disabled{opacity:.55}
+small{display:block;font-size:14px;color:#a6acbc;margin-top:22px}
+#error{color:#ff99a7}
+output{display:block;background:#1d2129;border-radius:14px;text-align:center;padding:22px;font-size:36px;font-weight:750;letter-spacing:5px}
+</style>
+</head>
+<body><main>
+<header>Streambert TV</header>
+<section id="entry">
+<h1>Connect your TV</h1>
+<p>On your phone, open <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">TMDB API settings ↗</a>. Copy the long <strong>API Read Access Token</strong>, then come back here.</p>
+<label for="token">API Read Access Token</label>
+<input id="token" type="password" maxlength="4200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your token">
+<button type="button" id="send">Send to TV</button>
+<p id="error" role="alert"></p>
+<small>Only use this on your trusted home Wi-Fi. This local page uses HTTP. Your token is encrypted before sending to the TV.</small>
+</section>
+<section id="sent" hidden aria-live="polite">
+<h1>Check your TV</h1>
+<output id="code"></output>
+<p>Choose <strong>Confirm</strong> on your TV only if the codes match. The TV will check your token with TMDB.</p>
+</section>
+<noscript>Enable JavaScript or enter the token directly on your TV.</noscript>
+</main><script src="/pair.js"></script></body>
+</html>

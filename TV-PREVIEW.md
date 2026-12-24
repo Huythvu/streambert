@@ -32,6 +32,12 @@ Desktop references are `src/utils/api.js` (source list, default and URL options)
 
 ## Connect TMDB
 
+From version 0.3.4, choose **Pair with phone** on the setup screen or under the gear. Use the new QR that has a countdown. Keep the TV on that screen. On your phone, open TMDB settings, copy the API Read Access Token, return to the pairing page and select **Send to TV**. Compare the six digits on both devices before pressing **Confirm**. You can cancel without changing the saved token.
+
+Use your trusted home network. The TV can be wired or on Wi-Fi. Both devices must be able to reach each other over private IPv4. Guest networks, client isolation and VPNs may block pairing. The phone page is served over local HTTP and encrypts the token before sending. See [pairing notes](pairing/README.md).
+
+### Keyboard alternative
+
 1. Scan the TV code on a phone or open [TMDB API settings](https://www.themoviedb.org/settings/api). Sign in and copy the **API Read Access Token**. The shorter API key and a TMDB password will not work. The QR contains only the settings URL.
 2. Select **Enter token**. Use the keyboard of a [paired Google TV remote](https://support.google.com/chromecast/answer/11221499) to paste if supported. A hardware keyboard or the on-screen keyboard also works. Confirm with **Connect**. Avoid sharing the credential in chats or screenshots.
 3. Streambert tests the token against weekly trending movies. If the connection drops, retry in the same dialog. The app encrypts the validated token with an Android Keystore key. Open the gear to replace or forget it. A failed replacement leaves the previous token intact.
