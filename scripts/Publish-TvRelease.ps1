@@ -16,6 +16,7 @@ $groups = $info.Matches[0].Groups
 if ((Split-Path $Apk -Leaf) -cne "Streambert-TV-$($groups[1].Value).apk") { throw 'Unexpected APK filename.' }
 if ($Stable.IsPresent -eq $groups[3].Success) { throw 'Build channel does not match release channel.' }
 $tag = 'tv-v' + $groups[2].Value
-$channel = if ($Stable) { @() } else { @('--prerelease') }
+$channel = @()
+if (!$Stable) { $channel += '--prerelease' }
 gh release create $tag $Apk --repo $repo --target $Target --title "Streambert TV $($groups[2].Value)" --notes-file $Notes --latest=false @channel
 if ($LASTEXITCODE) { throw 'GitHub publishing failed.' }
