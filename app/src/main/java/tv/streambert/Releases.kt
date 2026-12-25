@@ -45,8 +45,10 @@ fun checkIdentity(expected: TvRelease, installedCode: Int, installedPackage: Str
                   candidateSigners: Set<String>) {
     check(candidateCode == expected.code && candidateCode > installedCode) { "Unexpected APK version." }
     check(installedPackage == candidatePackage) { "This APK belongs to another app." }
-    check(installedSigners.isNotEmpty() && installedSigners == candidateSigners) {
-        "Signing certificate mismatch. Install the signed TV edition first."
+    check(installedSigners.isNotEmpty()) { "Android could not read the installed app’s signing certificate." }
+    check(candidateSigners.isNotEmpty()) { "Android could not read the downloaded APK’s signing certificate." }
+    check(installedSigners == candidateSigners) {
+        "The downloaded APK has a different signing certificate. Update blocked."
     }
 }
 

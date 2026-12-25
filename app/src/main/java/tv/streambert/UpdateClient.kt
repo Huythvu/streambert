@@ -14,9 +14,19 @@ import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
+internal fun archiveSignerFlags(sdk: Int): Int {
+    // Android 9 and 10 only collect archive certificates when GET_SIGNATURES is set.
+    // Request both flags so SigningInfo still supplies the current APK signers.
+    return when {
+        sdk < 28 -> PackageManager.GET_SIGNATURES
+        sdk <= 29 -> PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
+        else -> PackageManager.GET_SIGNING_CERTIFICATES
+    }
+}
+
 private fun PackageInfo.signers(): Set<String> {
-    val signatures = if (Build.VERSION.SDK_INT >= 28) signingInfo?.apkContentsSigners else signatures
-    return signatures.orEmpty().map { it.toCharsString() }.toSet()
+    val signers = if (Build.VERSION.SDK_INT >= 28) signingInfo?.apkContentsSigners else signatures
+    return signers.orEmpty().map { it.toCharsString() }.toSet()
 }
 
 class UpdateClient(private val context: Context) {
@@ -91,7 +101,8 @@ class UpdateClient(private val context: Context) {
             check(count == release.bytes && hashText(sha) == release.digest) { "Download integrity check failed." }
             currentCoroutineContext().ensureActive()
             check(tmp.renameTo(apk)) { "Could not save update." }
-            val info = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: error("Invalid APK.")
+            val info = pm.getPackageArchiveInfo(apk.absolutePath, archiveSignerFlags(Build.VERSION.SDK_INT))
+                ?: error("Android could not verify the downloaded APK.")
             checkIdentity(release, code, current.packageName, current.signers(),
                 info.versionCode, info.packageName, info.signers())
             return apk

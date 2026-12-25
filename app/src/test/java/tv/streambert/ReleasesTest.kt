@@ -46,6 +46,30 @@ class ReleasesTest {
         assertThrows(IllegalStateException::class.java) { verify(code=8) }
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun androidNineAndTenCollectArchiveCertificates() {
+        val legacy = android.content.pm.PackageManager.GET_SIGNATURES
+        val current = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        assertEquals(legacy, archiveSignerFlags(27))
+        assertEquals(legacy or current, archiveSignerFlags(28))
+        assertEquals(legacy or current, archiveSignerFlags(29))
+        assertEquals(current, archiveSignerFlags(30))
+        assertEquals(current, archiveSignerFlags(36))
+    }
+
+    @Test fun distinguishMissingCertificatesFromDifferentSigners() {
+        val item = latestTvRelease("[${release(6)}]", true)!!
+        fun errorFor(installed: Set<String>, candidate: Set<String>) =
+            assertThrows(IllegalStateException::class.java) {
+                checkIdentity(item, 5, "tv.streambert", installed, 6, "tv.streambert", candidate)
+            }.message!!
+        val key = setOf("release")
+        assertTrue(errorFor(emptySet(), key).contains("installed app"))
+        assertTrue(errorFor(key, emptySet()).contains("downloaded APK"))
+        assertTrue(errorFor(emptySet(), emptySet()).contains("installed app"))
+        assertTrue(errorFor(key, key + "other").contains("different signing certificate"))
+    }
+
     @Test fun githubDigestFormat() {
         val sha = MessageDigest.getInstance("SHA-256")
         sha.update("abc".toByteArray())
