@@ -1,0 +1,95 @@
+package tv.streambert
+
+import android.content.SharedPreferences
+import org.json.JSONObject
+
+data class WatchProgress(val film: Film, val position: Int, val duration: Int, val updated: Long) {
+    val fraction get() = position.toFloat() / duration
+    val remainingMinutes get() = (duration - position + 59) / 60
+
+    fun encode(): String = JSONObject(film.json()).put("position", position)
+        .put("duration", duration).put("updated", updated).toString()
+
+    companion object {
+        fun decode(raw: String): WatchProgress? = runCatching {
+            val obj = JSONObject(raw)
+            val film = Film.read(obj) ?: return null
+            val pos = obj.getInt("position")
+            val length = obj.getInt("duration")
+            if (!resumable(pos, length)) return null
+            WatchProgress(film, pos, length, obj.getLong("updated"))
+        }.getOrNull()
+
+        fun resumable(position: Int, duration: Int) =
+            duration in 1..86400 && position >= 5 && position < duration * 0.95
+    }
+}
+
+class WatchHistory(private val prefs: SharedPreferences) {
+    fun read() = prefs.all.values.mapNotNull { (it as? String)?.let(WatchProgress::decode) }
+        .sortedByDescending { it.updated }
+
+    fun save(film: Film, position: Int, duration: Int) {
+        if (duration !in 1..86400) return
+        val edit = prefs.edit()
+        if (WatchProgress.resumable(position, duration)) {
+            edit.putString(film.id.toString(), WatchProgress(film, position, duration,
+                System.currentTimeMillis()).encode())
+        } else edit.remove(film.id.toString())
+        edit.apply()
+    }
+
+    fun remove(id: Int) = prefs.edit().remove(id.toString()).apply()
+}
+
+// One tracker per provider attempt. Only moving video can replace a saved checkpoint.
+class PlaybackTracker(val target: Int) {
+    var started = false
+        private set
+    var position = target
+        private set
+    var duration = 0
+        private set
+    var idleSeconds = 0
+        private set
+    var ended = false
+        private set
+    private var previous: FrameSample? = null
+    private var seekSent = false
+
+    enum class Event { WAIT, SEEK, SAVE, END, TIMEOUT }
+
+    fun tick(sample: FrameSample?): Event {
+        if (ended) return Event.WAIT
+        if (started && sample?.ended == true) {
+            ended = true
+            return Event.END
+        }
+        if (started && sample?.paused == true) {
+            idleSeconds = 0
+            return Event.WAIT
+        }
+        if (++idleSeconds >= 25) return Event.TIMEOUT
+        if (sample == null || sample.paused || sample.ended) return Event.WAIT
+        if (!started && (target > 0 || seekSent || (sample.duration > 0 && sample.seconds > 5))) {
+            if (sample.duration <= target) return Event.WAIT
+            // Some pages restore their own bookmark. Enforce Start over as well as Resume.
+            val tolerance = if (seekSent || previous != null || target == 0) 5 else 1
+            if (kotlin.math.abs(sample.seconds - target) > tolerance) {
+                previous = null
+                if (seekSent) return Event.WAIT
+                seekSent = true
+                return Event.SEEK
+            }
+        }
+        val last = previous
+        previous = sample
+        if (last == null || !sample.advancedFrom(last)) return Event.WAIT
+        started = true
+        idleSeconds = 0
+        if (sample.duration <= 0 || sample.seconds > sample.duration + 1) return Event.WAIT
+        position = sample.seconds.toInt()
+        duration = sample.duration
+        return Event.SAVE
+    }
+}

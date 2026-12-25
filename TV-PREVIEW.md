@@ -18,15 +18,17 @@ On Windows run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. On macOS
 
 Install the debug APK on Android TV 8.0 or later with `adb install -r app/build/outputs/apk/debug/app-debug.apk` on a connected test device. Launch Streambert from the TV launcher.
 
-## Play a movie in 0.3
+## Play a movie in 0.4
 
 Version 0.3.1 fixes a collapsed WebView viewport. For playback regression checks, inspect the emulator window directly. Verify a visible scene, pause and seek ten seconds, and check that the picture changes. The decoder clock can advance even when video height is zero. Protected Android screenshots alone cannot confirm a black screen.
 
-Select a TMDB movie and choose **Play**. **Source** sets a persistent preference for all movies. From 0.3.2, Auto starts with Vidrift, then tries Vidnest and finally Aether if the page fails or no moving video is detected within about 26 seconds per provider. A manual selection stays on that provider. Press Up to switch early, then choose Play from details. Press OK to toggle pause, Left or Right to seek 10 seconds, and Back to return to the movie.
+Select a TMDB movie and choose **Play**. **Source** sets a persistent preference for all movies. In Auto, Streambert tries Vidrift, Vidnest and Aether once each. If a provider fails or stops advancing for 25 active polls, the next provider attempts to resume at the last confirmed position. A paused movie does not time out. Manual selection pins a single source. Press Up to choose a source during playback and continue immediately. Press OK to toggle pause, Left or Right to seek 10 seconds, and Back to return to the movie.
 
-Web players receive the numeric TMDB movie ID and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Auto only changes providers before playback starts.
+On the Trending screen, **Continue Watching** shows unfinished movies in most-recent order. Progress is local to this TV and shared by anyone using the app. It is saved about every five seconds and on exit. The row omits the first five seconds and titles at or past 95% of their runtime. Open details to **Resume**, **Start over** or **Remove from Continue Watching**. Direct links and the offline demo stay separate.
 
-**Source → Open direct link in Media3** still plays your own HTTPS MP4 or HLS link. Streambert doesn't save this URL. A provider page is HTML, so it uses Android System WebView instead of Media3. The web-player path does not yet save resume progress.
+Web players receive the numeric TMDB movie ID and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Resume depends on a visible video element with a finite duration and support for seeking.
+
+**Source → Open direct link in Media3** still plays your own HTTPS MP4 or HLS link. Streambert doesn't save this URL. A provider page is HTML, so it uses Android System WebView instead of Media3.
 
 Desktop references are `src/utils/api.js` (source list, default and URL options), `src/utils/useSourceId.js` (ID mapping), `src/pages/MoviePage.jsx` (player lifecycle), and `index.js` (Electron interception). The three selected routes require only a TMDB ID. DeVideoSrc and KinoHub require alternate IDs, VidSrc and Frembed depend on desktop interception, and HiAnime is a separate workflow. Vidfast and Vidlove failed initial connectivity checks.
 

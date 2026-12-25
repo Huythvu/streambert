@@ -37,7 +37,7 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
     Column(Modifier.fillMaxSize().background(Color(0xff101218)).verticalScroll(rememberScrollState())
         .padding(32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Label("Movie source", 26)
-        Label("Auto tries each web player in order. A manual selection stays selected for other movies.", 15, false)
+        Label("Auto switches sources if playback fails or stalls. A manual choice stays selected for other movies.", 15, false)
         (listOf(null) + MovieProvider.entries).forEach { source ->
             val current = selected == source
             Action(source?.label ?: "Auto", if (current) Icons.Default.Check else Icons.Default.PlayArrow,
@@ -49,18 +49,20 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
 }
 
 @Composable
-fun ProviderPlayer(movie: Film, preferred: MovieProvider?, onSwitch: () -> Unit, onExit: () -> Unit) {
+fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history: WatchHistory,
+                   onSwitch: () -> Unit, onExit: () -> Unit) {
+    var checkpoint by remember { mutableIntStateOf(startAt) }
     val order = MovieProvider.order(preferred)
     var attempt by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val provider = order[attempt]
-    BackHandler(onBack = onExit)
     if (failure != null) {
+        BackHandler(onBack = onExit)
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
-            Label(if (preferred == null) "No player started" else provider.label + " unavailable", 24)
+            Label(if (preferred == null) "No more sources available" else provider.label + " unavailable", 24)
             Label(provider.label + "  •  " + failure, 16, false)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Action("Choose source", Icons.Default.Settings, Modifier.focusRequester(focus), click = onSwitch)
@@ -71,10 +73,20 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, onSwitch: () -> Unit,
     } else key(attempt, retry) {
         val current = attempt
         val run = retry
-        var started by remember { mutableStateOf(false) }
-        Embed(movie.id, provider, started, { started = true }, onSwitch) { reason ->
+        val tracker = remember { PlaybackTracker(checkpoint) }
+        fun save() {
+            if (tracker.duration > 0 && !tracker.ended)
+                history.save(movie, tracker.position, tracker.duration)
+        }
+        BackHandler { save(); onExit() }
+        Embed(movie.id, provider, tracker, current > 0, ::save, {
+            history.remove(movie.id)
+            onExit()
+        }, { save(); onSwitch() }) { reason ->
             if (attempt == current && retry == run && failure == null) {
-                if (!started && current < order.lastIndex) attempt++ else failure = reason
+                save()
+                checkpoint = tracker.position
+                if (current < order.lastIndex) attempt++ else failure = reason
             }
         }
     }
@@ -85,14 +97,17 @@ private const val VIDEO_STATUS = """
  const v=document.querySelector('video');
  if(!v) return 'waiting';
  if(v.error) return 'failed';
+ if(v.ended) return [0,0,0,true,true];
  const rect=v.getBoundingClientRect();
  const style=getComputedStyle(v);
  const width=Math.min(rect.right,innerWidth)-Math.max(rect.left,0);
  const height=Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0);
  if(width<2 || height<2 || style.visibility!=='visible' || Number(style.opacity)===0) return 'waiting';
- if(v.videoWidth>0 && v.readyState>=2 && !v.paused){
-   const q=v.getVideoPlaybackQuality();
-   return [v.currentTime,q.totalVideoFrames-q.droppedVideoFrames];
+ if(v.videoWidth>0 && (v.readyState>=2 || v.paused)){
+   const q=v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
+   const frames=q ? q.totalVideoFrames-q.droppedVideoFrames : v.webkitDecodedFrameCount;
+   return [v.currentTime,frames,
+     Number.isFinite(v.duration)?Math.floor(v.duration):0,v.paused,false];
  }
  return 'ready';
 })()
@@ -105,13 +120,15 @@ private fun WebView.control(command: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun Embed(id: Int, provider: MovieProvider, started: Boolean, onStarted: () -> Unit,
+private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, switching: Boolean,
+                  save: () -> Unit, completed: () -> Unit,
                   switch: () -> Unit, fail: (String) -> Unit) {
     val context = LocalContext.current
     var live by remember { mutableStateOf(true) }
     var active by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Connecting") }
-    var seconds by remember { mutableIntStateOf(0) }
+    var started by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var feedbackKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(feedbackKey) { delay(2200); feedback = "" }
@@ -125,6 +142,7 @@ private fun Embed(id: Int, provider: MovieProvider, started: Boolean, onStarted:
     }
     DisposableEffect(browser) {
         onDispose {
+            save()
             live = false
             browser.stopLoading()
             browser.destroy()
@@ -134,6 +152,7 @@ private fun Embed(id: Int, provider: MovieProvider, started: Boolean, onStarted:
         active = true
         browser.onResume()
         onPauseOrDispose {
+            save()
             active = false
             if (live) {
                 browser.control("v.pause()")
@@ -141,35 +160,54 @@ private fun Embed(id: Int, provider: MovieProvider, started: Boolean, onStarted:
             }
         }
     }
-    LaunchedEffect(active, started) {
+    LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
-        var firstFrame: FrameSample? = null
-        while (started || seconds < 25) {
-            delay(if (started) 4000 else 1000)
-            if (!started) seconds++
-            browser.evaluateJavascript(VIDEO_STATUS) { result ->
-                val sample = FrameSample.parse(result)
-                if (live && active) when {
-                    result == "\"failed\"" -> failure("Video unavailable or unsupported.")
-                    started -> Unit
-                    sample != null -> {
-                        val first = firstFrame
-                        if (first == null || sample.seconds < first.seconds) firstFrame = sample
-                        else if (sample.advancedFrom(first)) {
-                            android.util.Log.i("StreambertTV", provider.label + " playback confirmed, frames advanced by " + (sample.frames - first.frames))
-                            onStarted()
-                        }
-                    }
-                    result == "\"ready\"" -> {
-                        status = "Starting video"
-                        if (seconds % 3 == 1) browser.control("v.play().catch(()=>{})")
-                    }
-                    else -> status = "Waiting for player"
+        var saved = -1
+        while (true) {
+            delay(1000)
+            val result = kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                kotlinx.coroutines.suspendCancellableCoroutine<String?> { continuation ->
+                    browser.evaluateJavascript(VIDEO_STATUS) { continuation.resumeWith(Result.success(it)) }
                 }
             }
+            if (result == "\"failed\"") {
+                failure("Video unavailable or unsupported.")
+                return@LaunchedEffect
+            }
+            val sample = FrameSample.parse(result)
+            when (tracker.tick(sample)) {
+                PlaybackTracker.Event.SEEK -> browser.control("v.currentTime=" + tracker.target)
+                PlaybackTracker.Event.SAVE -> {
+                    if (saved < 0 || kotlin.math.abs(tracker.position - saved) >= 5) {
+                        save()
+                        saved = tracker.position
+                    }
+                }
+                PlaybackTracker.Event.END -> { completed(); return@LaunchedEffect }
+                PlaybackTracker.Event.TIMEOUT -> {
+                    failure(when {
+                        started -> "Playback stalled for 25 seconds."
+                        tracker.target > 0 -> "Could not resume at " + clock(tracker.target) + "."
+                        else -> "No video detected within 25 seconds."
+                    })
+                    return@LaunchedEffect
+                }
+                PlaybackTracker.Event.WAIT -> Unit
+            }
+            if (!started && tracker.started) {
+                feedback = if (tracker.target > 0) "Resumed at " + clock(tracker.target) else "Playing"
+                feedbackKey++
+            }
+            started = tracker.started
+            if (!started && tracker.idleSeconds % 3 == 1 && (sample?.paused == true || result == "\"ready\""))
+                browser.control("v.play().catch(()=>{})")
+            status = when {
+                started -> "Buffering…"
+                tracker.target > 0 -> "Resuming at " + clock(tracker.target)
+                else -> "Waiting for player"
+            }
+            buffering = started && tracker.idleSeconds >= 4
         }
-        delay(1000)
-        failure("No video detected within 25 seconds.")
     }
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
         val code = it.nativeKeyEvent.keyCode
@@ -253,10 +291,11 @@ private fun Embed(id: Int, provider: MovieProvider, started: Boolean, onStarted:
                 post { if (live) requestFocus() }
             }
         })
-        if (!started || feedback.isNotEmpty()) {
+        if (!started || buffering || feedback.isNotEmpty()) {
             Column(Modifier.align(Alignment.BottomStart).padding(24.dp)
                 .background(Color.Black.copy(.88f), RoundedCornerShape(10.dp)).padding(16.dp)) {
-                Label(provider.label + "   •   " + (if (started) feedback else status), 16)
+                Label((if (switching && !started) "Trying next source   •   " else "") +
+                    provider.label + "   •   " + feedback.ifBlank { status }, 16)
                 Label("OK  Play or pause     ← →  Seek     ↑  Change source     Back  Exit", 13, false)
             }
         }

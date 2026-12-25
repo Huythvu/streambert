@@ -2,7 +2,8 @@ package tv.streambert
 
 import java.net.URI
 
-data class FrameSample(val seconds: Double, val frames: Long) {
+data class FrameSample(val seconds: Double, val frames: Long, val duration: Int = 0,
+                       val paused: Boolean = false, val ended: Boolean = false) {
     fun advancedFrom(previous: FrameSample) =
         seconds > previous.seconds + 0.1 && frames > previous.frames
 
@@ -10,9 +11,14 @@ data class FrameSample(val seconds: Double, val frames: Long) {
         fun parse(result: String?): FrameSample? {
             if (result == null || !result.startsWith("[")) return null
             val parts = result.removeSurrounding("[", "]").split(',')
-            if (parts.size != 2) return null
-            return FrameSample(parts[0].toDoubleOrNull() ?: return null,
-                parts[1].toLongOrNull() ?: return null)
+            if (parts.size != 2 && parts.size != 5) return null
+            val seconds = parts[0].toDoubleOrNull()?.takeIf { it in 0.0..86400.0 } ?: return null
+            val frames = parts[1].toLongOrNull()?.takeIf { it >= 0 } ?: return null
+            if (parts.size == 2) return FrameSample(seconds, frames)
+            return FrameSample(seconds, frames,
+                parts[2].toIntOrNull()?.takeIf { it in 0..86400 } ?: return null,
+                parts[3].toBooleanStrictOrNull() ?: return null,
+                parts[4].toBooleanStrictOrNull() ?: return null)
         }
     }
 }
