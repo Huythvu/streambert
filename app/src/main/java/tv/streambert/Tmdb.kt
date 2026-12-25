@@ -34,7 +34,8 @@ data class Episode(val season: Int, val number: Int, val title: String, val over
 data class Film(
     val id: Int, val name: String, val year: String, val summary: String,
     val poster: String?, val backdrop: String?, val rating: Double,
-    val series: Boolean = false, val episode: Episode? = null
+    val series: Boolean = false, val episode: Episode? = null,
+    val anime: Boolean = false, val releaseDate: String = year
 ) {
     val catalogKey get() = if (series) "tv.$id" else id.toString()
     val key get() = episode?.let { "$catalogKey.${it.season}.${it.number}" } ?: catalogKey
@@ -44,7 +45,8 @@ data class Film(
         return path?.let { "https://image.tmdb.org/t/p/" + (if (hero) "w1280" else "w342") + it }
     }
 
-    fun json() = JSONObject().put("id", id).put("title", name).put("release_date", year)
+    fun json() = JSONObject().put("id", id).put("title", name).put("release_date", releaseDate)
+        .put("anime", anime)
         .put("overview", summary).put("poster_path", poster).put("backdrop_path", backdrop)
         .put("vote_average", rating).put("media_type", if (series) "tv" else "movie")
         .apply { episode?.let {
@@ -65,8 +67,12 @@ data class Film(
             val episode = if (series && obj.has("episode")) Episode(obj.getInt("season"), obj.getInt("episode"),
                 field("episode_title"), field("episode_overview"), art("still"), obj.optInt("runtime"), field("air_date")) else null
             val date = if (series) field("first_air_date").ifBlank { field("release_date") } else field("release_date")
+            val genres = obj.optJSONArray("genre_ids")
+            val anime = obj.optBoolean("anime") || (field("original_language") == "ja" &&
+                genres != null && (0 until genres.length()).any { genres.optInt(it) == 16 })
             return Film(id, title, date.take(4), field("overview"),
-                art("poster_path"), art("backdrop_path"), obj.optDouble("vote_average", 0.0), series, episode)
+                art("poster_path"), art("backdrop_path"), obj.optDouble("vote_average", 0.0),
+                series, episode, anime, date)
         }
     }
 }
@@ -115,6 +121,12 @@ private fun fetch(path: String, token: String): String {
 }
 
 class Tmdb(private val token: String, private val get: (String, String) -> String = ::fetch) {
+    internal fun imdbId(film: Film): String? {
+        val type = if (film.series) "tv" else "movie"
+        return JSONObject(get("$type/${film.id}/external_ids", token))
+            .optString("imdb_id").takeIf { it.matches(Regex("tt[0-9]{7,12}")) }
+    }
+
     private val logos = object : LinkedHashMap<String, String?>(128, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>) = size > 100
     }

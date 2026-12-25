@@ -1,5 +1,17 @@
 # Streambert TV review
 
+## Local build 25 — ratings
+
+Focus a title briefly to load its score. TMDB remains the source for Discover sorting and filters.
+Movie and series lookups send the IMDb ID and media type to Cinemeta. Japanese animation lookups
+send the title to AniList, check year and format locally, and request the linked MAL ID from Jikan.
+Only TMDB receives the viewer's TMDB credential. Scores are cached in memory per profile session.
+Anime scores describe the matched entry for the original release year, not each subsequent season.
+
+On the Android 10 emulator, Home showed IMDb and Attack on Titan showed AniList. The MAL endpoint
+timed out locally. Confirm that a live MAL result replaces AniList and review third-party usage
+terms before public distribution. No NyanTV service or account is required.
+
 The [public preview](https://github.com/Huythvu/streambert/releases/tag/tv-v0.8.0) is **0.8.0-preview** (APK 15). The checklist below covers this version. The local **1.0.0-preview** changes are listed separately at the end.
 
 ## Checked locally

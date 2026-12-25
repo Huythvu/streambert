@@ -54,7 +54,7 @@ internal val homeShelves = listOf(Shelf.CONTINUE,Shelf.WEEK,Shelf.SERIES,Shelf.F
 internal val Shelf.heading get() = when(this) {
     Shelf.WEEK -> "Trending movies"
     Shelf.SERIES -> "Trending TV shows"
-    Shelf.TOP -> "Top rated movies"
+    Shelf.TOP -> "Top rated movies on TMDB"
     else -> label
 }
 

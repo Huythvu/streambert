@@ -66,7 +66,7 @@ private fun FilterBar(api: Tmdb, nav: CatalogNav, focus: FocusRequester) {
         Chip(f.sort.title + "  ▾") { field = 5 }
         Chip((f.genre?.title ?: "All genres") + "  ▾") { field = 2 }
         Chip((f.year?.toString() ?: "Any year") + "  ▾") { field = 3 }
-        Chip((if (f.score == 0) "Any rating" else "★ ${f.score}+") + "  ▾") { field = 4 }
+        Chip((if (f.score == 0) "Any rating" else "TMDB ${f.score}+") + "  ▾") { field = 4 }
         if (f != Filters()) Chip("Reset",flat=true) { nav.filters = Filters() }
     }
     if (field > 0) DiscoverMenu(api,f,field,{ field = 0 }) {

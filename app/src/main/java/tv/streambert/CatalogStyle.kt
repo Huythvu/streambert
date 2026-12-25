@@ -156,9 +156,22 @@ internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun ScoreLabel(film: Film) {
+    val rating = catalogRating(film) ?: return
+    Copy(rating.label,14,rating.color,weight=FontWeight.Bold)
+}
+
+private val Rating.color get() = when (source) {
+    RatingSource.IMDB -> Color(0xffffd477)
+    RatingSource.MAL -> Color(0xff9fbcff)
+    RatingSource.ANILIST -> Color(0xff75ceff)
+    RatingSource.TMDB -> Color(0xff74e5cc)
+}
+
+@Composable
 internal fun Metadata(film: Film) {
     Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (film.rating > 0) Copy("★ %.1f".format(film.rating),14,Color(0xffffcf66),weight=FontWeight.Bold)
+        ScoreLabel(film)
         if (film.year.isNotBlank()) Copy(film.year,14,Muted)
         Copy(film.episode?.code ?: if (film.series) "TV series" else "Movie",13,Color.White,
             modifier = Modifier.background(Color.White.copy(.13f),RoundedCornerShape(4.dp)).padding(horizontal=7.dp,vertical=2.dp))
@@ -170,7 +183,11 @@ internal fun Metadata(film: Film) {
 internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgress? = null,
                     watched: Boolean = false, wide: Boolean = false, focus: () -> Unit, open: () -> Unit) {
     val film = (item as? CatalogItem.Title)?.film
-    Card(onClick = open, modifier = modifier.onFocusChanged { if (it.isFocused) focus() },
+    var focused by remember { mutableStateOf(false) }
+    Card(onClick = open, modifier = modifier.onFocusChanged {
+        focused = it.isFocused
+        if (it.isFocused) focus()
+    },
         scale = CardDefaults.scale(focusedScale = 1.035f),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.5.dp,Color.White),
             shape = RoundedCornerShape(8.dp)))) {
@@ -186,13 +203,14 @@ internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgre
                     if (item is CatalogItem.Person) Copy(item.role,12,Muted)
                 }
             } else if (film != null) {
+                val rating = if (film.episode == null && !watched) catalogRating(film,focused) else null
                 val badge = when {
                     film.episode != null -> (if (watched) "✓ " else "") + film.episode.code
                     watched -> "✓ Watched"
-                    film.rating > 0 -> "★ %.1f".format(film.rating)
+                    rating != null -> rating.label
                     else -> ""
                 }
-                if (badge.isNotEmpty()) Copy(badge,11,if (badge.startsWith("★")) Color(0xffffd477) else Color.White,
+                if (badge.isNotEmpty()) Copy(badge,11,rating?.color ?: Color.White,
                     weight=FontWeight.Bold,modifier=Modifier.align(Alignment.TopStart).padding(6.dp)
                         .background(Ink.copy(.88f),RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=2.dp))
             }

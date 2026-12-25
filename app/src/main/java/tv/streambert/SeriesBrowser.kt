@@ -77,12 +77,15 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
             Spacer(Modifier.height(47.dp))
             TitleMark(api,show,64,28)
             val count = seasons.count { it.number > 0 }
-            Label(listOf("TV series", show.year, when (count) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScoreLabel(show)
+                Label(listOf("TV series", show.year, when (count) {
                 0 -> ""
                 1 -> "1 season"
                 else -> "$count seasons"
             })
                 .filter { it.isNotBlank() }.joinToString("   •   "), 14)
+            }
             Text(show.summary, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3,
                 overflow = TextOverflow.Ellipsis, color = Color.White.copy(.84f))
             ExtraInfo(api,show,true)

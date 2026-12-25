@@ -25,7 +25,11 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     var profile by remember { mutableStateOf(profiles.getString("active", "main") ?: "main") }
     var choosing by rememberSaveable { mutableStateOf(profiles.getBoolean("chooser", false)) }
     key(profile) {
-        BrowseCatalog(api, first, settings, { choosing = true })
+        val scope = rememberCoroutineScope()
+        val ratings = remember(api) { Ratings(RatingLookup(api), scope) }
+        CompositionLocalProvider(LocalRatings provides ratings) {
+            BrowseCatalog(api, first, settings, { choosing = true })
+        }
     }
     if (choosing) ProfileMenu({ choosing = false }) {
         profile = it

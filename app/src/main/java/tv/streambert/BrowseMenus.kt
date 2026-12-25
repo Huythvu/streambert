@@ -20,7 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
 data class Genre(val id: Int, val title: String)
-enum class SortBy(val title: String) { POPULAR("Popular"), RATING("Top rated"), NEW("Newest") }
+enum class SortBy(val title: String) { POPULAR("Popular"), RATING("TMDB top rated"), NEW("Newest") }
 data class Filters(val tv: Boolean = false, val genre: Genre? = null, val year: Int? = null,
                    val score: Int = 0, val sort: SortBy = SortBy.POPULAR) {
     val label get() = listOfNotNull(if (tv) "TV shows" else "Movies", genre?.title, year?.toString(),
@@ -101,7 +101,7 @@ internal fun DiscoverMenu(api: Tmdb, current: Filters, field: Int, close: () -> 
                 genres.indexOf(f.genre) + 1, message) { apply(f.copy(genre = genres.getOrNull(it-1))) }
             3 -> Choices("Release year", listOf("Any year") + years.map { it.toString() }, close,
                 years.indexOf(f.year)+1) { apply(f.copy(year = years.getOrNull(it-1))) }
-            4 -> Choices("Minimum rating", scores.map { if (it == 0) "Any rating" else "★ $it or higher" },
+            4 -> Choices("Minimum TMDB rating", scores.map { if (it == 0) "Any rating" else "★ $it or higher" },
                 close, scores.indexOf(f.score)) { apply(f.copy(score = scores[it])) }
             5 -> Choices("Sort by", SortBy.entries.map { it.title }, close, f.sort.ordinal) {
                 apply(f.copy(sort = SortBy.entries[it]))
