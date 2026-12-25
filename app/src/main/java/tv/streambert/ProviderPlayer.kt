@@ -152,7 +152,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var selected by remember { mutableStateOf<Tool?>(null) }
     var menu by remember { mutableStateOf<Tool?>(null) }
     var cursor by remember { mutableIntStateOf(0) }
-    var preview by remember { mutableStateOf<Int?>(null) }
+    val scrubber = remember { LiveScrubber() }
+    var videoReady by remember { mutableStateOf(false) }
     var position by remember { mutableIntStateOf(tracker.target) }
     var duration by remember { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
@@ -171,12 +172,12 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var line by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    fun closePanel() { selected = null; menu = null; preview = null }
+    fun closePanel() { selected = null; menu = null }
     BackHandler(enabled = selected != null) {
         if (menu != null) { menu = null; touch++ } else closePanel()
     }
     LaunchedEffect(selected, menu, paused, touch) {
-        if (selected != null && menu == null && !paused && preview == null) { delay(4000); closePanel() }
+        if (selected != null && menu == null && !paused) { delay(4000); closePanel() }
     }
     val failure by rememberUpdatedState(fail)
     val browser = remember {
@@ -253,7 +254,6 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     }
     fun openMenu(item: Tool) {
         notice = ""
-        preview = null
         menu = item
         cursor = if (item == Tool.SPEED) speeds.indexOf(speed).coerceAtLeast(0) else 0
         if (item == Tool.SETTINGS) {
@@ -360,8 +360,10 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         var saved = -1
+        var waitingForFrame = false
         while (true) {
             delay(1000)
+            val requestedAt = android.os.SystemClock.uptimeMillis()
             val result = kotlinx.coroutines.withTimeoutOrNull(1200L) {
                 kotlinx.coroutines.suspendCancellableCoroutine<String?> { continuation ->
                     browser.evaluateJavascript(VIDEO_STATUS) { continuation.resumeWith(Result.success(it)) }
@@ -373,7 +375,17 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             }
             val sample = FrameSample.parse(result)
             if (sample != null && !sample.ended) {
-                position = sample.seconds.toInt()
+                // VIDEO_STATUS has removed the page controls. Wait for that DOM change
+                // to reach the renderer before exposing the new episode's WebView.
+                if (!videoReady && !waitingForFrame) {
+                    waitingForFrame = true
+                    browser.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) {
+                            if (live) videoReady = true
+                        }
+                    })
+                }
+                if (scrubber.acceptSample(requestedAt)) position = sample.seconds.toInt()
                 if (sample.duration > 0) duration = sample.duration
                 paused = sample.paused
             }
@@ -433,16 +445,15 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             if (paused) selected = Tool.PLAY else closePanel()
         }
         fun skip(delta: Int) {
+            if (duration > 0) tracker.userSeek()
             browser.control("v.currentTime=Math.max(0,Math.min(v.currentTime+($delta),v.duration||Infinity))")
             position = (position + delta).coerceIn(0, duration.coerceAtLeast(0))
         }
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (selected != Tool.TIME) preview = null
                 selected = selected?.vertical(true) ?: Tool.TIME
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                preview = null
                 selected = selected?.vertical(false) ?: Tool.PLAY
             }
             KeyEvent.KEYCODE_MENU -> { selected = Tool.SETTINGS; openMenu(Tool.SETTINGS) }
@@ -452,7 +463,11 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 val forward = code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
                 when (val item = selected) {
                     null -> skip(if (forward) 10 else -10)
-                    Tool.TIME -> if (duration > 0) preview = scrub(preview ?: position, duration, forward, repeat)
+                    Tool.TIME -> scrubber.step(position, duration, forward, repeat, key.eventTime)?.let { time ->
+                        tracker.userSeek()
+                        position = time
+                        browser.control("v.currentTime=$time")
+                    }
                     else -> selected = item.horizontal(forward, previous != null, next != null)
                 }
             }
@@ -461,10 +476,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { browser.control("v.pause()"); paused = true; selected = Tool.PLAY }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when (val item = selected) {
                 null, Tool.PLAY -> toggle()
-                Tool.TIME -> {
-                    preview?.let { time -> browser.control("v.currentTime=$time"); position = time }
-                    closePanel()
-                }
+                Tool.TIME -> closePanel()
                 Tool.PREVIOUS -> previous?.invoke()
                 Tool.NEXT -> next?.invoke()
                 Tool.SPEED, Tool.SETTINGS, Tool.CC -> openMenu(item)
@@ -501,6 +513,9 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     }
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun onPageCommitVisible(view: WebView, url: String) {
+                        if (live) view.control("void 0")
+                    }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                         request.url.scheme != "https" || (request.isForMainFrame &&
                             !provider.allowsNavigation(request.url.toString(), movie.id, movie.episode))
@@ -520,6 +535,11 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 post { if (live) requestFocus() }
             }
         })
+        if (!videoReady) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Label(movie.displayName.take(60), 21)
+            }
+        }
         if (useFile && line.isNotBlank() && selected == null) {
             Text(line, Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
                 .widthIn(max = 780.dp).background(Color.Black.copy(.76f), RoundedCornerShape(5.dp))
@@ -527,7 +547,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = size.sp, lineHeight = (size + 5).sp)
         }
         AnimatedVisibility(visible = selected != null && menu == null, enter = fadeIn(), exit = fadeOut()) {
-            Transport(movie, position, duration, paused, speed, selected ?: Tool.TIME, preview,
+            Transport(movie, position, duration, paused, speed, selected ?: Tool.TIME,
                 previous != null, next != null, useFile || tracks.any { it.active })
         }
         if (menu != null) {

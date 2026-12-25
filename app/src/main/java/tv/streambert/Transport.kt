@@ -31,6 +31,25 @@ internal fun scrub(position: Int, duration: Int, forward: Boolean, repeats: Int)
     return (position + if (forward) step else -step).coerceIn(0, (duration - 1).coerceAtLeast(0))
 }
 
+// Limit decoder churn on remotes that deliver dozens of repeats per second.
+// Each accepted key seeks immediately, so releasing a key never leaves a pending seek.
+internal class LiveScrubber {
+    private var lastSeek = -1L
+    private var direction = false
+
+    fun step(position: Int, duration: Int, forward: Boolean, repeats: Int, now: Long): Int? {
+        if (duration <= 0) return null
+        if (repeats > 0 && forward == direction && lastSeek >= 0 && now - lastSeek < 200) return null
+        val target = scrub(position, duration, forward, repeats)
+        if (target == position) return null
+        direction = forward
+        lastSeek = now
+        return target
+    }
+
+    fun acceptSample(requestTime: Long) = lastSeek < 0 || requestTime - lastSeek >= 350
+}
+
 internal enum class Tool {
     SPEED, PREVIOUS, PLAY, NEXT, CC, SETTINGS, TIME;
 
@@ -76,8 +95,8 @@ private fun PlaySymbol(paused: Boolean, skip: Boolean = false, backward: Boolean
 
 @Composable
 internal fun Transport(movie: Film, position: Int, duration: Int, paused: Boolean, speed: Double,
-                       selected: Tool, preview: Int?, previous: Boolean, next: Boolean, captions: Boolean) {
-    val time = preview ?: position
+                       selected: Tool, previous: Boolean, next: Boolean, captions: Boolean) {
+    val time = position
     val fraction = (time.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f)
     val episode = movie.episode
     val meta = if (episode != null) "S${episode.season}:E${episode.number}  ·  ${episode.title}"

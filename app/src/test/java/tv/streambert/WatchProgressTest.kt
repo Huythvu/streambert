@@ -31,6 +31,17 @@ class WatchProgressTest {
             "[10,-2,3600,false,false]").forEach { assertNull(FrameSample.parse(it)) }
     }
 
+    @Test fun earlyRemoteSeekOverridesAutomaticResume() {
+        for (start in listOf(0, 170)) {
+            val tracker = PlaybackTracker(start)
+            assertEquals(WAIT, tracker.tick(sample(start)))
+            tracker.userSeek()
+            assertEquals(start, tracker.position)
+            assertEquals(SAVE, tracker.tick(sample(start + 15)))
+            assertEquals(start + 15, tracker.position)
+        }
+    }
+
     @Test fun fallbackSeeksBeforeReplacingProgress() {
         val first = PlaybackTracker(100)
         assertEquals(WAIT, first.tick(sample(100)))

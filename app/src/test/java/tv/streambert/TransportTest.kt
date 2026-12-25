@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TransportTest {
+    @Test fun liveScrubSeeksOnTapAndThrottlesOnlyHolds() {
+        val bar = LiveScrubber()
+        assertNull(bar.step(0, 0, true, 0, 900))
+        assertEquals(115, bar.step(100, 600, true, 0, 1000))
+        assertEquals(130, bar.step(115, 600, true, 0, 1080))
+        assertNull(bar.step(130, 600, true, 2, 1120))
+        assertEquals(190, bar.step(130, 600, true, 7, 1280))
+        assertEquals(175, bar.step(190, 600, false, 1, 1300))
+        assertFalse(bar.acceptSample(1299))
+        assertFalse(bar.acceptSample(1350))
+        assertTrue(bar.acceptSample(1650))
+        assertNull(bar.step(0, 600, false, 0, 2000))
+    }
+
     @Test fun contextualPlaybackButtons() {
         assertEquals(Tool.CC, Tool.PLAY.horizontal(true,false,false))
         assertEquals(Tool.SPEED, Tool.PLAY.horizontal(false,false,true))

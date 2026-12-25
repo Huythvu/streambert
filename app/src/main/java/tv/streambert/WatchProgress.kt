@@ -84,6 +84,14 @@ class PlaybackTracker(val target: Int) {
         private set
     private var previous: FrameSample? = null
     private var seekSent = false
+    private var userSeeking = false
+
+    // A user seek can arrive between the first visible frame and playback confirmation.
+    // Do not mistake it for a provider bookmark or save it until video advances.
+    fun userSeek() {
+        userSeeking = true
+        idleSeconds = 0
+    }
 
     enum class Event { WAIT, SEEK, SAVE, END, TIMEOUT }
 
@@ -107,7 +115,7 @@ class PlaybackTracker(val target: Int) {
         }
         if (++idleSeconds >= 25) return Event.TIMEOUT
         if (sample == null || sample.paused || sample.ended) return Event.WAIT
-        if (!started && (target > 0 || seekSent || (sample.duration > 0 && sample.seconds > 5))) {
+        if (!started && !userSeeking && (target > 0 || seekSent || (sample.duration > 0 && sample.seconds > 5))) {
             if (sample.duration <= target) return Event.WAIT
             // Some pages restore their own bookmark. Enforce Start over as well as Resume.
             val tolerance = if (seekSent || previous != null || target == 0) 5 else 1

@@ -24,7 +24,7 @@ The physical TV, live provider behavior, a real phone upload and a GitHub update
 
 APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 16 emulator. A separate generated video and sample catalog were used to exercise the toolbar, hidden skips, CC, season transitions, cast browsing and Home focus restoration. Live streams, external trailer handling, profile deletion and real-device behavior still need testing.
 
-1. From hidden playback, press OK to pause or Down to focus play/pause. Speed sits on the left. Previous and next appear beside play/pause when available. CC and Settings sit on the right. Check hidden ten-second skips and use Up for the timeline. Back discards a pending seek.
+1. From hidden playback, press OK to pause or Down to focus play/pause. Speed sits on the left. Previous and next appear beside play/pause when available. CC and Settings sit on the right. Check hidden ten-second skips and use Up for the timeline. Each tap seeks immediately. Hold for accelerated seeking. Back or OK dismisses the timeline and keeps the new position.
 2. In Home, move down through movies, TV, your watchlist, top-rated movies and favorites. Empty personal rows are omitted. Return from details and check focus.
 3. Use Cast & info to browse a cast member’s other work, a movie collection or an official trailer in an external YouTube handler. Availability depends on TMDB.
 4. Open Settings from the top bar. Test autoplay, Auto priority, preferred captions, imported subtitle size and the shared startup profile prompt. The first entry opens TMDB setup and updates.
@@ -33,6 +33,6 @@ APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 
 
 APK 18 removes the temporary Paste buttons from APK 17. Test Ctrl+V or Shift+Insert with a keyboard. Pasting replaces the full token or inserts at the cursor in other fields. For phone pairing, use a physical TV on the same local network as the phone. The emulator’s virtual Wi-Fi address is normally unreachable from a physical phone.
 
-APK 19 suppresses embedded playback controls on the video page. For each available source, test both directions with the TV overlay hidden. The video should jump ten seconds with no extra controls. Check Up, pause and resume, seek confirmation, and CC. Verify that captions remain readable after a skip. Repeat with a series and change episodes to check the new player page.
+APK 20 covers new player pages until the video is ready and the provider controls have been suppressed. For each available source, test both directions with the TV overlay hidden. The video should jump ten seconds with no extra controls. Check Up, pause and resume, live seeking, and CC. Verify that captions remain readable after a skip. Repeat with a series and change episodes to check for a flash of old controls.
 
 Keep the 1.0 preview local until approved for publication.
