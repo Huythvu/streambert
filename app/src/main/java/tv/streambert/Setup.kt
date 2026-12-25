@@ -37,7 +37,7 @@ fun qrImage(matrix: com.google.zxing.common.BitMatrix): ImageBitmap {
 
 @Composable
 fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
-                message: String = "", submit: (String) -> Unit) {
+                message: String = "", profile: Boolean = false, submit: (String) -> Unit) {
     val context = LocalContext.current
     val input = remember {
         EditText(context).apply {
@@ -48,7 +48,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_DONE
             setTextColor(android.graphics.Color.WHITE)
             setHintTextColor(android.graphics.Color.LTGRAY)
-            hint = if (secret) "API Read Access Token" else "Movie title"
+            hint = if (secret) "API Read Access Token" else if (profile) "Profile name" else "Movie or show"
         }
     }
     fun accept() {
@@ -61,7 +61,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
     Dialog(onDismissRequest = { if (!busy) dismiss() }, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
         Column(Modifier.background(Color(0xff17191f), RoundedCornerShape(16.dp)).padding(24.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Label(if (secret) "Connect TMDB" else "Search movies and TV shows", 22)
+            Label(if (secret) "Connect TMDB" else if (profile) "Profile name" else "Search movies and TV shows", 22)
             if (secret) Label("Paste using your paired phone keyboard or type on the TV.", 14, false)
             AndroidView(factory = {
                 input.apply {
@@ -82,7 +82,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(message) { if (message.isNotBlank()) focus.requestFocus() }
-                Action(if (secret) "Connect" else "Search", Icons.Default.Check, Modifier.focusRequester(focus)) { accept() }
+                Action(if (secret) "Connect" else if (profile) "Save" else "Search", Icons.Default.Check, Modifier.focusRequester(focus)) { accept() }
                 Action("Cancel", Icons.Default.Close, click = dismiss)
             }
         }
@@ -208,7 +208,7 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                         }
                     }
                 }
-                if (entering) InputDialog(true, { entering = false; error = "" }, busy, error, ::connect)
+                if (entering) InputDialog(true, { entering = false; error = "" }, busy, error, submit = ::connect)
             }
         }
         UpdatePanel(updates, showUpdates, !busy && !entering && !demo && !pairing) { showUpdates = false }

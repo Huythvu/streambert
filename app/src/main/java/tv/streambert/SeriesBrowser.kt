@@ -22,7 +22,8 @@ import kotlinx.coroutines.*
 
 @Composable
 fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchProgress>,
-                  saved: Boolean, toggleSaved: () -> Unit, close: () -> Unit, open: (Episode) -> Unit) {
+                  saved: Boolean, toggleSaved: () -> Unit, favorite: Boolean, toggleFavorite: () -> Unit,
+                  related: () -> Unit, historyStore: WatchHistory, close: () -> Unit, open: (Episode) -> Unit) {
     var seasons by remember { mutableStateOf(emptyList<Season>()) }
     var season by remember { mutableStateOf<Int?>(null) }
     var episodes by remember { mutableStateOf(emptyList<Episode>()) }
@@ -78,6 +79,8 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
             Text(show.summary, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 7,
                 overflow = TextOverflow.Ellipsis, color = Color.White.copy(.84f))
             Action(if (saved) "Saved" else "Watchlist", if (saved) Icons.Default.Check else Icons.Default.Add, click = toggleSaved)
+            Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, click = toggleFavorite)
+            Action("More like this", Icons.Default.Star, click = related)
         }
         Column(Modifier.weight(.61f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
@@ -101,6 +104,7 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
                     verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     itemsIndexed(episodes, key = { _, e -> e.code }) { i, e ->
                         val progress = resume[e.code]
+                        val watched = remember(e.code) { historyStore.isWatched(show.copy(episode = e)) }
                         Card(onClick = { if (!e.upcoming) open(e) },
                             modifier = Modifier.fillMaxWidth().then(if (i == index) Modifier.focusRequester(first) else Modifier),
                             scale = CardDefaults.scale(focusedScale = 1.02f),
@@ -121,6 +125,7 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
                                     val info = when {
                                         e.upcoming -> "Airs " + e.airDate
                                         progress != null -> "${progress.remainingMinutes} min left"
+                                        watched -> "Watched"
                                         e.runtime > 0 -> "${e.runtime} min"
                                         else -> e.airDate
                                     }

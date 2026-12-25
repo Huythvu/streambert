@@ -18,7 +18,15 @@ On Windows run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. On macOS
 
 Install the debug APK on Android TV 8.0 or later with `adb install -r app/build/outputs/apk/debug/app-debug.apk` on a connected test device. Launch Streambert from the TV launcher.
 
-## Movies and series in 0.5
+## Review build 0.8
+
+The original profile is Home. The person icon lets you create, rename and switch profiles. Each profile keeps separate favorites, viewing progress, watched titles, searches, watchlist, source and playback settings. Everyone uses the same TMDB connection and can select any profile. These are convenience profiles without access controls.
+
+Browse offers popular and top-rated lists and filters by media type, genre, year, rating and sort order. The results row has page controls. For you combines TMDB recommendations for up to three titles drawn from favorites, history, progress and saved titles. More like this uses the current title. These actions request recommendations by numeric title ID from TMDB.
+
+Use Library for Watchlist, Favorites, History and Watched. The same menu lets you opt into a ten-second next-episode countdown. Clearing viewing history asks for confirmation and removes the current profile’s watched status and resume positions. Search has a separate recent-query list and clear action.
+
+## Movies and series
 
 Version 0.3.1 fixes a collapsed WebView viewport. For playback regression checks, inspect the emulator window directly. Verify a visible scene, pause and seek ten seconds, and check that the picture changes. The decoder clock can advance even when video height is zero. Protected Android screenshots alone cannot confirm a black screen.
 
@@ -34,7 +42,7 @@ Open **TV shows** for trending series or use Search for movies and shows. Select
 
 In Auto, Streambert tries Vidrift, Vidnest and Aether once each. If a provider fails or stops advancing for 25 active polls, the next provider attempts to resume at the last confirmed position. A paused movie does not time out. Manual selection pins a single source for movies and shows.
 
-On the Trending screen, **Continue Watching** shows unfinished movies and the most recently viewed unfinished episode of each show. Progress is local to this TV and shared by anyone using the app. It is saved about every five seconds and on exit. The row omits the first five seconds and titles at or past 95% of their runtime. Open details to **Resume**, **Start over** or **Remove from Continue Watching**. Direct links and the offline demo stay separate.
+On the Home screen, **Continue Watching** shows unfinished movies and the most recently viewed unfinished episode of each show. Progress is local to the current TV profile. It is saved about every five seconds and on exit. The row omits the first five seconds and titles at or past 95% of their runtime. Open details to **Resume**, **Start over** or **Remove from Continue Watching**. Direct links and the offline demo stay separate.
 
 Web players receive the numeric TMDB ID and, for series, the season and episode numbers and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie or episode. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Resume depends on a visible video element with a finite duration and support for seeking.
 

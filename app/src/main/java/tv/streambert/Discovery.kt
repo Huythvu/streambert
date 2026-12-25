@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
@@ -33,7 +35,30 @@ import org.json.JSONObject
 @Composable
 fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("tmdb_watchlist", 0) }
+    val profiles = remember { context.getSharedPreferences("profiles", 0) }
+    var profile by remember { mutableStateOf(profiles.getString("active", "main") ?: "main") }
+    var choosing by remember { mutableStateOf(false) }
+    key(profile) {
+        BrowseCatalog(api, first, settings, { choosing = true })
+    }
+    if (choosing) ProfileMenu({ choosing = false }) {
+        profile = it
+        choosing = false
+    }
+}
+
+@Composable
+private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, profiles: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.personal("tmdb_watchlist") }
+    val favorites = remember { context.personal("favorites") }
+    val searches = remember { context.personal("searches") }
+    var queries by remember { mutableStateOf((0 until 8).mapNotNull { searches.getString(it.toString(),null) }) }
+    var dialog by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(Filters()) }
+    var page by remember { mutableIntStateOf(1) }
+    var related by remember { mutableStateOf<Film?>(null) }
+    var libraryVersion by remember { mutableIntStateOf(0) }
     val saved = remember {
         mutableStateMapOf<String, Film>().apply {
             prefs.all.values.forEach { raw ->
@@ -46,8 +71,8 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     var edit by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Film?>(null) }
     var stream by remember { mutableStateOf<String?>(null) }
-    val playback = remember { context.getSharedPreferences("playback", 0) }
-    val history = remember { WatchHistory(context.getSharedPreferences("movie_progress", 0)) }
+    val playback = remember { context.personal("playback") }
+    val history = remember { WatchHistory(context.personal("movie_progress"), context.personal("viewing_history")) }
     var recent by remember { mutableStateOf(history.read()) }
     var recentId by remember { mutableStateOf<String?>(null) }
     var startAt by remember { mutableIntStateOf(0) }
@@ -64,7 +89,16 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val row = rememberLazyListState()
     val nav = remember { FocusRequester() }
     val card = remember { FocusRequester() }
-    val visible = if (shelf == Shelf.SAVED) saved.values.sortedBy { it.name } else films
+    val liked = remember(libraryVersion) {
+            favorites.all.values.mapNotNull { raw -> runCatching { Film.read(JSONObject(raw as String)) }.getOrNull() }
+                .sortedBy { it.name }
+    }
+    val visible = when (shelf) {
+        Shelf.SAVED -> saved.values.sortedBy { it.name }
+        Shelf.FAVORITES -> liked
+        Shelf.HISTORY, Shelf.WATCHED -> remember(shelf,libraryVersion) { history.entries(shelf == Shelf.WATCHED) }
+        else -> films
+    }
     val cards = remember(recent) { recent.distinctBy { it.film.catalogKey } }
     val continuing = cards.firstOrNull { it.film.catalogKey == recentId }
     val selected = continuing?.film ?: visible.getOrNull(selection) ?: visible.firstOrNull()
@@ -73,6 +107,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val resumeCard = remember { FocusRequester() }
 
     fun change(next: Shelf) {
+        dialog = ""
         shelf = next
         revision++
         selection = 0
@@ -86,7 +121,13 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
         try {
             row.scrollToItem(0)
             films = when {
-                shelf == Shelf.SAVED -> emptyList()
+                shelf.local -> emptyList()
+                shelf == Shelf.DISCOVER -> withContext(Dispatchers.IO) { api.discover(filter, page) }
+                shelf == Shelf.RELATED -> withContext(Dispatchers.IO) { api.related(requireNotNull(related)) }
+                shelf == Shelf.FOR_YOU -> {
+                    val seeds = liked + history.entries() + recent.map { it.film } + saved.values
+                    withContext(Dispatchers.IO) { api.recommendations(seeds) }
+                }
                 shelf == Shelf.WEEK && seed != null -> seed.orEmpty()
                 else -> withContext(Dispatchers.IO) { api.movies(shelf, query) }
             }
@@ -95,6 +136,74 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
             if (e is CancellationException) throw e
             error = friendlyError(e)
         } finally { if (isActive) loading = false }
+    }
+    fun search(text: String) {
+        query = text.take(128)
+        queries = recentSearches(queries, query)
+        val editor = searches.edit().clear()
+        queries.forEachIndexed { i, value -> editor.putString(i.toString(),value) }
+        editor.apply()
+        edit = false
+        change(Shelf.SEARCH)
+    }
+    fun closeDialog() { dialog = "" }
+    fun recommendations(title: Film) {
+        related = title.copy(episode = null)
+        detail = null
+        change(Shelf.RELATED)
+    }
+    var autoplay by remember { mutableStateOf(playback.getBoolean("autoplay", false)) }
+    when (dialog) {
+        "discover" -> DiscoverMenu(api, filter, ::closeDialog) {
+            filter = it
+            page = 1
+            change(Shelf.DISCOVER)
+        }
+        "library" -> Choices("Your library", listOf("Watchlist","Favorites","History","Watched",
+            "Play next episode   " + if (autoplay) "On" else "Off", "Clear viewing history"), ::closeDialog) {
+            when (it) {
+                0 -> change(Shelf.SAVED)
+                1 -> change(Shelf.FAVORITES)
+                2 -> change(Shelf.HISTORY)
+                3 -> change(Shelf.WATCHED)
+                4 -> {
+                    autoplay = !autoplay
+                    playback.edit().putBoolean("autoplay", autoplay).apply()
+                }
+                5 -> dialog = "clear"
+            }
+        }
+        "clear" -> Choices("Clear this profile’s history?", listOf("Cancel", "Clear history"), ::closeDialog,
+            note = "This clears watched status, episode progress and Continue Watching. Your watchlist and favorites stay.") {
+            if (it == 1) {
+                history.clear()
+                libraryVersion++
+                recent = emptyList()
+                change(Shelf.WEEK)
+            } else closeDialog()
+        }
+        "search" -> Choices("Search", listOf("New search") + queries + "Clear searches", ::closeDialog) {
+            closeDialog()
+            when (it) {
+                0 -> edit = true
+                queries.size + 1 -> { searches.edit().clear().apply(); queries = emptyList() }
+                else -> search(queries[it-1])
+            }
+        }
+        "browse" -> Choices("Browse", listOf("Filter movies and TV", "Popular movies", "Top rated movies",
+            "Popular TV shows", "Top rated TV shows", "For you"), ::closeDialog) {
+            when (it) {
+                0 -> dialog = "discover"
+                1 -> change(Shelf.POPULAR)
+                2 -> change(Shelf.TOP)
+                5 -> change(Shelf.FOR_YOU)
+                else -> {
+                    filter = Filters(tv = true, sort = if (it == 4) SortBy.RATING else SortBy.POPULAR)
+                    page = 1
+                    change(Shelf.DISCOVER)
+                }
+            }
+        }
     }
     if (stream != null) {
         BackHandler { stream = null }
@@ -129,7 +238,16 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                 prefs.edit().putString(key, title.json()).apply()
             }
         }
+        var confirmNext by remember(movie.key) { mutableStateOf(false) }
+        val watched = remember(movie.key,libraryVersion) { history.isWatched(movie) }
+        val favorite = remember(movie.catalogKey,libraryVersion) { favorites.contains(movie.catalogKey) }
+        fun toggleFavorite() {
+            if (favorite) favorites.edit().remove(movie.catalogKey).apply()
+            else favorites.edit().putString(movie.catalogKey, movie.copy(episode = null).json()).apply()
+            libraryVersion++
+        }
         fun stop() {
+            libraryVersion++
             playing = false
             recent = history.read()
         }
@@ -141,11 +259,16 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
             startAt = recent.firstOrNull { it.film.key == title.key }?.position ?: 0
             playing = play
         }
+        if (confirmNext && next != null) {
+            val following = next!!
+            UpNext(movie.name, following, { advance(true) }, { confirmNext = false; advance(false) })
+            return
+        }
         if (playing) {
             key(movie.key) { ProviderPlayer(movie, preferred, startAt, history,
                 previous = if (previous != null) ({ advance(true, previous) }) else null,
                 next = if (next != null) ({ advance(true) }) else null,
-                ended = { if (next != null) advance(false) else stop() }, onSwitch = {
+                ended = { if (next != null && autoplay) { stop(); confirmNext = true } else if (next != null) advance(false) else stop() }, onSwitch = {
                 stop()
                 switching = true
                 picking = true
@@ -181,7 +304,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
         BackHandler { close() }
         if (movie.series && episode == null) {
             val last = recent.firstOrNull { it.film.catalogKey == movie.catalogKey }?.film?.episode
-            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, ::close) {
+            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { recommendations(movie) }, history, ::close) {
                 selectedEpisode = it
                 detail = movie.copy(episode = it)
             }
@@ -212,6 +335,22 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                 Action("Playback source", Icons.Default.Settings, compact = true) { picking = true }
                 Action(if (added) "Saved" else "Watchlist", if (added) Icons.Default.Check else Icons.Default.Add, click = ::toggleSaved)
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, click = ::toggleFavorite)
+                Action(if (watched) "Mark unwatched" else "Mark watched", Icons.Default.Check) {
+                    history.record(movie, !watched)
+                    libraryVersion++
+                    recent = history.read()
+                }
+                Action("More like this", Icons.Default.Star) { recommendations(movie) }
+            }
+            if (shelf == Shelf.HISTORY) Action("Remove from history", Icons.Default.Delete) {
+                history.forget(movie)
+                libraryVersion++
+                recent = history.read()
+                detail = null
+                selection = 0
+            }
             if (next != null) Action("Next episode   " + next!!.code, Icons.Default.PlayArrow) { advance(true) }
             if (progress != null) Action("Remove from Continue Watching", Icons.Default.Close) {
                 back.requestFocus()
@@ -240,20 +379,14 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Streambert", 20)
             Spacer(Modifier.weight(1f))
-            Shelf.entries.forEach { tab ->
-                val icon = when (tab) {
-                    Shelf.WEEK -> Icons.Default.Home
-                    Shelf.SERIES -> Icons.AutoMirrored.Filled.List
-                    Shelf.POPULAR -> Icons.Default.Star
-                    Shelf.TOP -> Icons.Default.ThumbUp
-                    Shelf.SEARCH -> Icons.Default.Search
-                    Shelf.SAVED -> Icons.Default.Favorite
-                }
-                Action(tab.label, icon, if (tab == Shelf.WEEK) Modifier.focusRequester(nav) else Modifier,
-                    compact = tab == Shelf.SAVED || tab == Shelf.SEARCH, active = shelf == tab) {
-                    if (tab == Shelf.SEARCH) edit = true else change(tab)
-                }
+            Action("Home", Icons.Default.Home, Modifier.focusRequester(nav), active = shelf == Shelf.WEEK) { change(Shelf.WEEK) }
+            Action("TV shows", Icons.AutoMirrored.Filled.List, active = shelf == Shelf.SERIES) { change(Shelf.SERIES) }
+            Action("Browse", Icons.Default.Star, active = shelf in listOf(Shelf.DISCOVER,Shelf.POPULAR,Shelf.TOP,Shelf.FOR_YOU,Shelf.RELATED)) { dialog = "browse" }
+            Action("Library", Icons.Default.Favorite, active = shelf.local) { dialog = "library" }
+            Action("Search", Icons.Default.Search, compact = true, active = shelf == Shelf.SEARCH) {
+                if (queries.isEmpty()) edit = true else dialog = "search"
             }
+            Action("Profiles", Icons.Default.Person, compact = true, click = profiles)
             Action("TMDB settings", Icons.Default.Settings, compact = true, click = settings)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
@@ -269,7 +402,13 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                 selected != null -> FilmInfo(selected, false, showRecent)
                 else -> Label(when (shelf) {
                     Shelf.SAVED -> "Save a movie or series to see it here."
+                    Shelf.FAVORITES -> "Choose Favorite on a movie or series to add it here."
+                    Shelf.HISTORY -> "Your recently played movies and episodes will appear here."
+                    Shelf.WATCHED -> "Finish a title or choose Mark watched on its details screen."
+                    Shelf.FOR_YOU -> "Watch or save a few titles to get recommendations."
+                    Shelf.RELATED -> "No related titles available for this one."
                     Shelf.SEARCH -> "No matches. Try another title."
+                    Shelf.DISCOVER -> "No results on this page. Try another page or change filters."
                     else -> "No titles available."
                 }, 18)
             }
@@ -301,10 +440,28 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                 }
             }
         }
-        Label(if (shelf == Shelf.SEARCH) "Results for “" + query.take(45) + "”" else shelf.label, 18)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Label(when (shelf) {
+                Shelf.SEARCH -> "Results for “" + query.take(35) + "”"
+                Shelf.RELATED -> "More like " + related?.name.orEmpty().take(40)
+                Shelf.DISCOVER -> filter.label.take(50) + "   ·   Page " + page
+                else -> shelf.label
+            }, 17)
+            if (shelf == Shelf.DISCOVER && !loading) {
+                Action("Filters", Icons.Default.Settings) { dialog = "discover" }
+                if (page > 1) Action("Previous", Icons.AutoMirrored.Filled.KeyboardArrowLeft, compact = true) {
+                    page--
+                    change(Shelf.DISCOVER)
+                }
+                if (visible.isNotEmpty() && page < 500) Action("Next", Icons.AutoMirrored.Filled.KeyboardArrowRight, compact = true) {
+                    page++
+                    change(Shelf.DISCOVER)
+                }
+            }
+        }
         LazyRow(state = row, modifier = Modifier.fillMaxWidth().height(if (showRecent) 152.dp else 192.dp),
             contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            itemsIndexed(visible, key = { _, movie -> movie.catalogKey }) { index, movie ->
+            itemsIndexed(visible, key = { _, movie -> movie.key }) { index, movie ->
                 Card(onClick = { selection = index; detail = movie },
                     modifier = Modifier.width(if (showRecent) 90.dp else 116.dp).height(if (showRecent) 134.dp else 174.dp)
                         .then(if (index == selection) Modifier.focusRequester(card) else Modifier)
@@ -314,15 +471,25 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                     Box(Modifier.fillMaxSize().background(Color(0xff24262e)), contentAlignment = Alignment.Center) {
                         Text(movie.name, Modifier.padding(8.dp), color = Color.White, fontSize = 14.sp)
                         AsyncImage(movie.image(false), movie.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        val badge = movie.episode?.code ?: when {
+                            movie.series && shelf != Shelf.SERIES -> "TV"
+                            !movie.series && history.isWatched(movie) -> "Watched"
+                            else -> null
+                        }
+                        if (badge != null) Box(Modifier.align(Alignment.TopStart).padding(5.dp)
+                            .background(Color.Black.copy(.82f), RoundedCornerShape(4.dp)).padding(5.dp)) {
+                            Label(badge, 11)
+                        }
+                        recent.firstOrNull { it.film.key == movie.key }?.let { progress ->
+                            Box(Modifier.align(Alignment.BottomCenter)) { Progress(progress.fraction) }
+                        }
                     }
                 }
             }
         }
     }
     if (edit) InputDialog(false, { edit = false }) {
-        query = it.take(128)
-        edit = false
-        change(Shelf.SEARCH)
+        search(it)
     }
 }
 

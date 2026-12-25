@@ -25,12 +25,40 @@ data class WatchProgress(val film: Film, val position: Int, val duration: Int, v
     }
 }
 
-class WatchHistory(private val prefs: SharedPreferences) {
+class WatchHistory(private val prefs: SharedPreferences, private val journal: SharedPreferences) {
+    fun entries(watchedOnly: Boolean = false): List<Film> = journal.all.values.mapNotNull { raw ->
+        runCatching {
+            val obj = JSONObject(raw as String)
+            if (watchedOnly && !obj.optBoolean("watched")) return@runCatching null
+            Film.read(obj)?.let { obj.getLong("when") to it }
+        }.getOrNull()
+    }.sortedByDescending { it.first }.map { it.second }
+
+    fun isWatched(film: Film) = runCatching {
+        JSONObject(journal.getString(film.key, "{}")!!).optBoolean("watched")
+    }.getOrDefault(false)
+
+    fun record(film: Film, finished: Boolean, clearProgress: Boolean = finished) {
+        val data = JSONObject(film.json()).put("when", System.currentTimeMillis()).put("watched", finished)
+        journal.edit().putString(film.key, data.toString()).apply()
+        if (clearProgress) remove(film)
+    }
+
+    fun forget(film: Film) {
+        journal.edit().remove(film.key).apply()
+        remove(film)
+    }
+
+    fun clear() {
+        journal.edit().clear().apply()
+        prefs.edit().clear().apply()
+    }
     fun read() = prefs.all.values.mapNotNull { (it as? String)?.let(WatchProgress::decode) }
         .sortedByDescending { it.updated }
 
     fun save(film: Film, position: Int, duration: Int) {
         if (duration !in 1..86400) return
+        if (position >= 5) record(film, position >= 0.95 * duration || isWatched(film), clearProgress = false)
         val edit = prefs.edit()
         if (WatchProgress.resumable(position, duration)) {
             edit.putString(film.key, WatchProgress(film, position, duration,

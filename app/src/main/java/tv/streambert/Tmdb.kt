@@ -77,7 +77,14 @@ enum class Shelf(val label: String, val path: String) {
     POPULAR("Popular", "movie/popular"),
     TOP("Top rated", "movie/top_rated"),
     SEARCH("Search", "search/multi"),
-    SAVED("Watchlist", "")
+    SAVED("Watchlist", ""),
+    FAVORITES("Favorites", ""),
+    HISTORY("History", ""),
+    WATCHED("Watched", ""),
+    DISCOVER("Discover", ""),
+    FOR_YOU("For you", ""),
+    RELATED("More like this", "");
+    val local get() = this == SAVED || this == FAVORITES || this == HISTORY || this == WATCHED
 }
 
 fun checkStatus(code: Int) {
@@ -107,13 +114,46 @@ private fun fetch(path: String, token: String): String {
 
 class Tmdb(private val token: String, private val get: (String, String) -> String = ::fetch) {
     fun movies(shelf: Shelf, query: String = ""): List<Film> {
-        require(shelf != Shelf.SAVED)
+        require(shelf.path.isNotEmpty())
         val params = if (shelf == Shelf.SEARCH)
             "&include_adult=false&query=" + URLEncoder.encode(query.trim(), "UTF-8") else ""
-        val response = get(shelf.path + "?language=en-US" + params, token)
+        return titles(shelf.path + "?language=en-US" + params, shelf == Shelf.SERIES)
+    }
+
+    fun discover(filter: Filters, page: Int = 1) = titles(filter.path(page), filter.tv)
+
+    fun genres(tv: Boolean): List<Genre> {
+        val type = if (tv) "tv" else "movie"
+        val list = JSONObject(get("genre/$type/list?language=en-US", token)).getJSONArray("genres")
+        return (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val name = item.optString("name", "").trim()
+            val id = item.optInt("id")
+            if (id > 0 && name.isNotEmpty()) Genre(id, name) else null
+        }
+    }
+
+    fun related(film: Film): List<Film> {
+        val path = (if (film.series) "tv" else "movie") + "/" + film.id
+        return titles("$path/recommendations?language=en-US", film.series)
+            .ifEmpty { titles("$path/similar?language=en-US", film.series) }
+            .filterNot { it.id == film.id }
+    }
+
+    fun recommendations(seeds: List<Film>): List<Film> {
+        val titles = seeds.distinctBy { it.catalogKey }
+        val excluded = titles.map { it.catalogKey }.toSet()
+        val lists = titles.take(3).map { related(it) }
+        return (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i ->
+            lists.mapNotNull { it.getOrNull(i) }
+        }.filterNot { it.catalogKey in excluded }.distinctBy { it.catalogKey }
+    }
+
+    private fun titles(path: String, tv: Boolean): List<Film> {
+        val response = get(path, token)
         val results = JSONObject(response).getJSONArray("results")
         return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let { obj ->
-            Film.read(obj, shelf == Shelf.SERIES)
+            Film.read(obj, tv)
         } }.distinctBy { it.catalogKey }
     }
 

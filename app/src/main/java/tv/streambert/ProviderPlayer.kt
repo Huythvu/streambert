@@ -86,7 +86,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
         BackHandler { save(); onExit() }
         Embed(movie, provider, tracker, previous?.let { back -> { save(); back() } },
             next?.let { advance -> { save(); advance() } }, ::save, {
-            history.remove(movie)
+            history.record(movie, true)
             ended()
         }, { save(); onSwitch() }) { reason ->
             if (attempt == current && retry == run && failure == null) {
@@ -150,7 +150,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var tracks by remember { mutableStateOf(emptyList<CaptionTrack>()) }
     var file by remember { mutableStateOf<SubtitleFile?>(null) }
     var useFile by remember { mutableStateOf(false) }
-    val preferences = remember { context.getSharedPreferences("player_settings", 0) }
+    val preferences = remember { context.personal("player_settings") }
     var preference by remember { mutableStateOf(preferences.getString("captions", null)) }
     var phone by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
@@ -223,7 +223,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     if (phone) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!reading) phone = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            PhonePairing(rememberUpdatedState(reading).value, "", false, { data ->
+            PhonePairing(reading, "", false, { data ->
                 importFile { SubtitleFile.parse(data) }
             }, subtitles = true) { phone = false }
         }
