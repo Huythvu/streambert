@@ -46,9 +46,7 @@ fun askForStream(context: Context, onOpen: (String) -> Unit) {
     }
     val dialog = AlertDialog.Builder(context).setTitle("Open HTTPS video")
         .setMessage("Enter a direct MP4 or HLS playlist URL. The address is not saved.")
-        .setView(input).setNeutralButton("Paste", null)
-        .setNegativeButton("Cancel", null).setPositiveButton("Play", null).show()
-    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { input.pasteText() }
+        .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Play", null).show()
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val url = streamUrl(input.text.toString())
         if (url == null) input.error = "Enter a valid HTTPS address"

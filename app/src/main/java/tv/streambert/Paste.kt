@@ -6,7 +6,7 @@ import android.widget.EditText
 import android.widget.Toast
 
 // Read only after an explicit paste request. Never submit the result automatically.
-internal fun EditText.pasteText(replaceAll: Boolean = false) {
+private fun EditText.pasteText(replaceAll: Boolean) {
     val value = try {
         context.getSystemService(ClipboardManager::class.java)?.primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
