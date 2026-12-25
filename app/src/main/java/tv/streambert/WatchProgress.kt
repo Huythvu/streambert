@@ -76,7 +76,7 @@ class WatchHistory(private val prefs: SharedPreferences, private val journal: Sh
 }
 
 // One tracker per provider attempt. Only moving video can replace a saved checkpoint.
-class PlaybackTracker(val target: Int) {
+class PlaybackTracker(val target: Int, private val hasFallback: Boolean = false) {
     var started = false
         private set
     var position = target
@@ -118,7 +118,11 @@ class PlaybackTracker(val target: Int) {
             }
             return Event.WAIT
         }
-        if (++idleSeconds >= 25) return Event.TIMEOUT
+        // Once playback is established, move on sooner if another source is available.
+        val limit = if (started && hasFallback) 12 else 25
+        // A frame arriving on the deadline is recovery, not another idle sample.
+        val moving = started && sample != null && previous?.let(sample::advancedFrom) == true
+        if (!moving && ++idleSeconds >= limit) return Event.TIMEOUT
         if (sample == null || sample.paused || sample.ended) return Event.WAIT
         if (!started && !userSeeking && (target > 0 || seekSent || (sample.duration > 0 && sample.seconds > 5))) {
             if (sample.duration <= target) return Event.WAIT

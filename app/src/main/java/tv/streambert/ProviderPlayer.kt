@@ -53,6 +53,14 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
     }
 }
 
+// Belongs to one title/episode, across automatic source changes and retries.
+private class PlaybackSession {
+    val speed = mutableDoubleStateOf(1.0)
+    val file = mutableStateOf<SubtitleFile?>(null)
+    val useFile = mutableStateOf(false)
+    val offset = mutableIntStateOf(0)
+}
+
 @Composable
 fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history: WatchHistory,
                    previous: (() -> Unit)?, next: (() -> Unit)?, ended: () -> Unit, onSwitch: () -> Unit, onExit: () -> Unit) {
@@ -70,6 +78,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val provider = order[attempt]
+    val session = remember(movie.key) { PlaybackSession() }
     if (failure != null) {
         BackHandler(onBack = onExit)
         val focus = remember { FocusRequester() }
@@ -86,7 +95,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
     } else key(attempt, retry) {
         val current = attempt
         val run = retry
-        val tracker = remember { PlaybackTracker(checkpoint) }
+        val tracker = remember { PlaybackTracker(checkpoint, current < order.lastIndex) }
         fun save() {
             if (preferred == null && tracker.started && mode == "last" &&
                 successes.getString(movie.catalogKey, null) != provider.name)
@@ -95,7 +104,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
                 history.save(movie, tracker.position, tracker.duration)
         }
         BackHandler { save(); onExit() }
-        Embed(movie, provider, tracker, previous?.let { back -> { save(); back() } },
+        Embed(movie, provider, tracker, session, current > 0, previous?.let { back -> { save(); back() } },
             next?.let { advance -> { save(); advance() } }, ::save, {
             history.record(movie, true)
             ended()
@@ -139,6 +148,7 @@ private fun WebView.control(command: String) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker,
+                  session: PlaybackSession, recovering: Boolean,
                   previous: (() -> Unit)?, next: (() -> Unit)?,
                   save: () -> Unit, completed: () -> Unit,
                   switch: () -> Unit, fail: (String) -> Unit) {
@@ -157,18 +167,18 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var position by remember { mutableIntStateOf(tracker.target) }
     var duration by remember { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
-    var speed by remember { mutableDoubleStateOf(1.0) }
+    var speed by session.speed
     var touch by remember { mutableIntStateOf(0) }
     val speeds = remember { listOf(0.75, 1.0, 1.25, 1.5, 2.0) }
     var tracks by remember { mutableStateOf(emptyList<CaptionTrack>()) }
-    var file by remember { mutableStateOf<SubtitleFile?>(null) }
-    var useFile by remember { mutableStateOf(false) }
+    var file by session.file
+    var useFile by session.useFile
     val preferences = remember { context.personal("player_settings") }
     var preference by remember { mutableStateOf(preferences.getString("captions", null)) }
     var phone by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
-    var offset by remember { mutableIntStateOf(0) }
-    var size by remember { mutableIntStateOf(preferences.getInt("size", 23)) }
+    var offset by session.offset
+    var style by remember { mutableStateOf(CaptionStyle.read(preferences)) }
     var line by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -187,8 +197,14 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         LaunchedEffect(Unit) { failure("Android System WebView is unavailable.") }
         return
     }
+    LaunchedEffect(started, style) {
+        if (started) browser.control(style.cueScript())
+    }
+    LaunchedEffect(started, speed) {
+        if (started) browser.control("v.playbackRate=$speed")
+    }
     LaunchedEffect(started, preference, useFile) {
-        if (!started || useFile) return@LaunchedEffect
+        if (!started) return@LaunchedEffect
         repeat(6) {
             if (menu == Tool.CC) return@LaunchedEffect
             val raw = withTimeoutOrNull(1200L) {
@@ -200,10 +216,10 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             if (!live || menu == Tool.CC) return@LaunchedEffect
             if (found.isNotEmpty()) {
                 tracks = found
-                val choice = captionChoice(found, preference)
+                val choice = captionChoice(found, if (useFile) "off" else preference)
                 if (choice != null && found.firstOrNull { it.active }?.index != choice) {
                     browser.evaluateJavascript(captionScript(choice)) {
-                        if (live && !useFile && menu != Tool.CC) tracks = parseTracks(it)
+                        if (live && menu != Tool.CC) tracks = parseTracks(it)
                     }
                 }
                 if (choice != null || preference == null) return@LaunchedEffect
@@ -281,8 +297,9 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     }
     val options = when (menu) {
         Tool.SPEED -> speeds.map { "${it}×" }
-        Tool.SETTINGS -> listOf("Subtitles", "Playback speed", "Source   ·   " + provider.label) +
-            if (useFile) listOf("Subtitle size   $size", "Earlier   −0.5 s", "Later   +0.5 s", "Reset timing") else emptyList()
+        Tool.SETTINGS -> listOf("Subtitles", "Playback speed", "Source   ·   " + provider.label,
+            "Subtitle size   ${style.size}", "Color   ${style.ink.label}", "Background   ${style.box.label}") +
+            if (useFile) listOf("Earlier   −0.5 s", "Later   +0.5 s", "Reset timing") else emptyList()
         Tool.CC -> listOf("Off") + tracks.map { it.title } +
             listOfNotNull("Local subtitles".takeIf { file != null }, "Send from phone", "Open file on TV")
         else -> emptyList()
@@ -293,17 +310,20 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 0 -> openMenu(Tool.CC)
                 1 -> openMenu(Tool.SPEED)
                 2 -> switch()
-                3 -> {
-                    size = when (size) { 23 -> 28; 28 -> 33; 33 -> 18; else -> 23 }
-                    preferences.edit().putInt("size", size).apply()
+                3, 4, 5 -> {
+                    style = when (cursor) {
+                        3 -> style.nextSize()
+                        4 -> style.nextColor()
+                        else -> style.nextBox()
+                    }
+                    style.save(preferences)
                 }
-                4 -> offset = (offset - 500).coerceAtLeast(-30000)
-                5 -> offset = (offset + 500).coerceAtMost(30000)
-                6 -> offset = 0
+                6 -> offset = (offset - 500).coerceAtLeast(-30000)
+                7 -> offset = (offset + 500).coerceAtMost(30000)
+                8 -> offset = 0
             }
             Tool.SPEED -> {
                 speed = speeds[cursor]
-                browser.control("v.playbackRate=$speed")
                 closePanel()
             }
             Tool.CC -> if (cursor == options.lastIndex) {
@@ -401,7 +421,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 PlaybackTracker.Event.END -> { finish(); return@LaunchedEffect }
                 PlaybackTracker.Event.TIMEOUT -> {
                     failure(when {
-                        started -> "Playback stalled for 25 seconds."
+                        started -> "Playback stalled at " + clock(tracker.position) + "."
                         tracker.target > 0 -> "Could not resume at " + clock(tracker.target) + "."
                         else -> "No video detected within 25 seconds."
                     })
@@ -413,7 +433,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             if (!started && tracker.idleSeconds % 3 == 1 && (sample?.paused == true || result == "\"ready\""))
                 browser.control("v.play().catch(()=>{})")
             status = when {
-                started -> "Buffering…"
+                started -> "Buffering"
+                recovering -> "Trying another source"
                 tracker.target > 0 -> "Resuming at " + clock(tracker.target)
                 else -> "Waiting for player"
             }
@@ -537,15 +558,18 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             }
         })
         if (!videoReady) {
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                Label(movie.displayName.take(60), 21)
+            Box(Modifier.fillMaxSize().background(Ink)) {
+                ArtBackdrop(movie,Modifier.fillMaxSize())
+                Column(Modifier.align(Alignment.BottomStart).padding(48.dp).fillMaxWidth(.65f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Kicker(if (movie.series) "TV series" else "Movie")
+                    Copy(movie.displayName,30,lines=2,weight=FontWeight.Black)
+                    LoadingStatus(status)
+                }
             }
         }
-        if (useFile && line.isNotBlank() && selected == null) {
-            Text(line, Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
-                .widthIn(max = 780.dp).background(Color.Black.copy(.76f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = size.sp, lineHeight = (size + 5).sp)
+        if (videoReady && useFile && line.isNotBlank() && selected == null) {
+            SubtitleLine(line, style, Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp))
         }
         AnimatedVisibility(visible = selected != null && menu == null, enter = fadeIn(), exit = fadeOut()) {
             Transport(movie, position, duration, paused, speed, selected ?: Tool.TIME,
@@ -564,10 +588,16 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             }
             key(title) { Options(title, options, cursor, checked,
                 if (menu == Tool.SETTINGS && useFile) "Subtitle delay   ${offset / 1000.0} s" else notice) }
-        } else if (selected == null && (!started || buffering)) {
+            if (menu == Tool.SETTINGS && cursor >= 3) {
+                Box(Modifier.fillMaxWidth(.58f).align(Alignment.CenterStart).padding(24.dp),
+                    contentAlignment=Alignment.Center) {
+                    SubtitleLine(if (cursor >= 6) line.ifBlank { "Subtitle preview" } else "Subtitle preview",style)
+                }
+            }
+        } else if (selected == null && videoReady && buffering) {
             Box(Modifier.align(Alignment.BottomStart).padding(32.dp)
                 .background(Color.Black.copy(.7f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp)) { Label(status, 14, false) }
+                .padding(horizontal = 16.dp, vertical = 10.dp)) { LoadingStatus(status) }
         }
     }
 }

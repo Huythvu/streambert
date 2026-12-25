@@ -1,6 +1,11 @@
 package tv.streambert
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
@@ -63,6 +68,19 @@ internal enum class Tool {
         if (this == TIME) return TIME
         val row = listOfNotNull(SPEED, PREVIOUS.takeIf { previous }, PLAY, NEXT.takeIf { next }, CC, SETTINGS)
         return row[(row.indexOf(this) + if (right) 1 else -1).coerceIn(0, row.lastIndex)]
+    }
+}
+
+@Composable
+internal fun LoadingStatus(message: String) {
+    val motion = rememberInfiniteTransition(label = "Loading")
+    val angle by motion.animateFloat(0f,360f,infiniteRepeatable(tween(1000,easing=LinearEasing)),label="Spinner")
+    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Canvas(Modifier.size(18.dp)) {
+            drawArc(Red,angle,260f,false,style=androidx.compose.ui.graphics.drawscope.Stroke(
+                width=2.5.dp.toPx(),cap=StrokeCap.Round))
+        }
+        Copy(message,15)
     }
 }
 

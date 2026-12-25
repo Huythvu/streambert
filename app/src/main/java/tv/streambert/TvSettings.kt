@@ -13,7 +13,7 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
     var chooser by remember { mutableStateOf(profiles.getBoolean("chooser", false)) }
     var priority by remember { mutableStateOf(playback.getString("priority", "last")) }
     var language by remember { mutableStateOf(captions.getString("captions", null)) }
-    var size by remember { mutableIntStateOf(captions.getInt("size", 23)) }
+    var style by remember { mutableStateOf(CaptionStyle.read(captions)) }
     var page by remember { mutableIntStateOf(0) }
     var focus by remember { mutableIntStateOf(0) }
     val languages = linkedMapOf(null to "Player default", "off" to "Off", "en" to "English", "sv" to "Swedish",
@@ -36,23 +36,30 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
                 captions.edit().putString("captions", language).apply()
                 page = 0
             }
+            4 -> Choices("Subtitle appearance", listOf("Size   ${style.size}", "Color   ${style.ink.label}",
+                "Background   ${style.box.label}", "Restore defaults"), { page = 0 },
+                note = "Applies to imported files and supported video captions. Some players draw their own subtitles.") {
+                style = when (it) {
+                    0 -> style.nextSize()
+                    1 -> style.nextColor()
+                    2 -> style.nextBox()
+                    else -> CaptionStyle()
+                }
+                style.save(captions)
+            }
             else -> Choices("Settings   ·   $profile", listOf(
                 "TMDB connection and updates",
                 "Play next episode   " + state(autoplay),
                 "Auto priority   " + (sources[priority] ?: "Last working"),
                 "Subtitles   " + (languages[language] ?: language),
-                "Imported subtitle size   $size",
+                "Subtitle appearance",
                 "Ask who’s watching   " + state(chooser), "Customize Home rows"
             ), close, focus, "Playback preferences apply to this profile. The startup prompt applies to everyone on this TV.") {
                 focus = it
                 when (it) {
                     0 -> { close(); account() }
                     1 -> toggleAutoplay()
-                    2, 3 -> page = it
-                    4 -> {
-                        size = when (size) { 18 -> 23; 23 -> 28; 28 -> 33; else -> 18 }
-                        captions.edit().putInt("size", size).apply()
-                    }
+                    2, 3, 4 -> page = it
                     6 -> rows()
                     5 -> {
                         chooser = !chooser

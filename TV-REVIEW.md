@@ -1,5 +1,20 @@
 # Streambert TV review
 
+## Local build 27 — player
+
+- Enable Play next episode in Settings. At the end of an episode with a released successor,
+  check the artwork and ten-second countdown. Focus Cancel to pause, select it to stay on
+  the next episode's details, or choose Play now. Backgrounding should suspend the timer.
+- Change size, text color and background in Settings → Subtitle appearance or the player gear menu.
+  Check a second profile retains its own settings. File timing controls are specific to imports.
+  Provider-rendered subtitles may ignore WebVTT styling.
+- In Auto mode, a stalled stream with a remaining source switches after 12 idle samples.
+  Startup and final or manually selected sources retain the 25-sample limit. Check that a paused
+  video stays paused and a switch keeps speed, imported subtitles and their delay for that episode.
+- Verified with an isolated Android 10 test app using generated video and sample artwork.
+  Autoplay, cancellation, a frozen source, recovery and styled English captions passed.
+  Live provider behavior on a physical Sony TV remains to be tested.
+
 ## Local build 26 — ratings
 
 Focus a title briefly to load its score. TMDB remains the source for Discover sorting and filters.

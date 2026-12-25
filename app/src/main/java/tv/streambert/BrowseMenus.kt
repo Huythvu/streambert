@@ -11,6 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.*
@@ -111,28 +115,50 @@ internal fun DiscoverMenu(api: Tmdb, current: Filters, field: Int, close: () -> 
 }
 
 @Composable
-internal fun UpNext(show: String, episode: Episode, start: () -> Unit, cancel: () -> Unit) {
+internal fun UpNext(show: Film, episode: Episode, start: () -> Unit, cancel: () -> Unit) {
     val focus = remember { FocusRequester() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var remaining by remember { mutableIntStateOf(10) }
+    var playFocused by remember { mutableStateOf(false) }
+    var decided by remember { mutableStateOf(false) }
     val play by rememberUpdatedState(start)
-    BackHandler(onBack = cancel)
-    LaunchedEffect(Unit) {
-        focus.requestFocus()
-        while (remaining > 0) {
-            delay(1000)
-            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) remaining--
-        }
-        play()
+    fun finish(action: () -> Unit) {
+        if (decided) return
+        decided = true
+        action()
     }
-    Box(Modifier.fillMaxSize().background(Color(0xff101218)).padding(52.dp), contentAlignment = Alignment.BottomStart) {
-        Column(Modifier.fillMaxWidth(.7f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Label("Up next   ·   $show", 18)
-            Label(episode.code + "   " + episode.title, 30)
-            Progress(remaining / 10f)
+    BackHandler { finish(cancel) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(playFocused) {
+        while (playFocused && remaining > 0 && !decided) {
+            delay(1000)
+            if (playFocused && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                remaining--
+                if (remaining == 0) finish(play)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.BottomStart) {
+        var imageFailed by remember { mutableStateOf(false) }
+        val still = episode.still?.takeUnless { imageFailed }?.let { "https://image.tmdb.org/t/p/w780$it" }
+        AsyncImage(still ?: show.image(true), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            onError = { imageFailed = true })
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ink.copy(.93f), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(.94f)))))
+        Column(Modifier.padding(48.dp).fillMaxWidth(.62f), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Kicker("Up next   /   " + show.name)
+            Copy(episode.title.ifBlank { episode.code }, 34, lines=2, weight=FontWeight.Black)
+            Copy(listOfNotNull("Season ${episode.season}", "Episode ${episode.number}",
+                episode.runtime.takeIf { it > 0 }?.let { "$it min" }).joinToString("   ·   "),15,Muted)
+            if (episode.overview.isNotBlank()) Copy(episode.overview,16,lines=3)
+            Spacer(Modifier.height(5.dp))
+            Copy(if (playFocused) "Playing in $remaining s" else "Autoplay paused",14,Muted)
+            val fraction by androidx.compose.animation.core.animateFloatAsState(remaining / 10f,label="Next episode")
+            Progress(fraction)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Action("Play in ${remaining}s", Icons.Default.PlayArrow, Modifier.focusRequester(focus), click = start)
-                Action("Cancel", Icons.Default.Close, click = cancel)
+                Action("Play now", Icons.Default.PlayArrow, Modifier.focusRequester(focus)
+                    .onFocusChanged { playFocused = it.isFocused }) { finish(play) }
+                Action("Cancel", Icons.Default.Close) { finish(cancel) }
             }
         }
     }

@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewTest {
+    @Test fun subtitleAppearanceCyclesAndProducesBoundedWebVttStyle() {
+        val style = CaptionStyle()
+        assertEquals(style,style.nextSize().nextSize().nextSize().nextSize())
+        assertEquals(style,style.nextColor().nextColor().nextColor())
+        assertEquals(style,style.nextBox().nextBox().nextBox())
+        val css = style.nextBox().nextColor().cueScript()
+        assertTrue(css.contains("video::cue"))
+        assertTrue(css.contains("#FFE270"))
+        assertTrue(css.contains("rgba(0,0,0,1.0)"))
+    }
+
     @Test fun autoOrderRetainsAllFallbacks() {
         for (first in MovieProvider.entries) {
             val ordered = MovieProvider.order(null, first)

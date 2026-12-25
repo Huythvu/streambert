@@ -212,7 +212,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         }
         if (confirmNext && next != null) {
             val following = next!!
-            UpNext(movie.name, following, { advance(true) }, { confirmNext = false; advance(false) })
+            UpNext(movie, following, { advance(true) }, { confirmNext = false; advance(false) })
             return
         }
         if (playing) {

@@ -109,4 +109,25 @@ class WatchProgressTest {
         repeat(24) { assertEquals(WAIT, t.tick(null)) }
         assertEquals(TIMEOUT, t.tick(null))
     }
+
+    @Test fun autoMovesOnFromFrozenVideoAtLastConfirmedPosition() {
+        val tracker = PlaybackTracker(300, hasFallback = true)
+        tracker.tick(sample(300))
+        tracker.tick(sample(301))
+        repeat(11) { assertEquals(WAIT,tracker.tick(sample(302 + it, 7525))) }
+        assertEquals(TIMEOUT,tracker.tick(null))
+        assertEquals(301,tracker.position)
+        assertEquals(SEEK,PlaybackTracker(tracker.position).tick(sample(0)))
+    }
+
+    @Test fun automaticFallbackAllowsStartupAndResetsAfterRecoveryOrPause() {
+        val tracker = PlaybackTracker(0, hasFallback = true)
+        repeat(20) { assertEquals(WAIT,tracker.tick(null)) }
+        tracker.tick(sample(1))
+        tracker.tick(sample(2))
+        repeat(11) { tracker.tick(null) }
+        assertEquals(SAVE,tracker.tick(sample(3)))
+        repeat(30) { assertEquals(WAIT,tracker.tick(sample(3).copy(paused=true))) }
+        assertEquals(0,tracker.idleSeconds)
+    }
 }
