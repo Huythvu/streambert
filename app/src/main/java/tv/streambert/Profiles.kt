@@ -30,7 +30,7 @@ internal fun ProfileMenu(close: () -> Unit, switch: (String) -> Unit) {
             note = "This removes this profile’s library, viewing history, searches and settings from this TV.") {
             if (it == 1) {
                 listOf("tmdb_watchlist", "favorites", "searches", "playback", "movie_progress",
-                    "viewing_history", "player_settings", "sources").forEach { name ->
+                    "viewing_history", "player_settings", "sources", "home").forEach { name ->
                     context.deleteSharedPreferences(profileStore(name, active))
                 }
                 store.edit().remove("name.$active").putString("active", "main").apply()

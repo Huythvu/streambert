@@ -76,6 +76,8 @@ enum class Shelf(val label: String, val path: String) {
     SERIES("TV shows", "trending/tv/week"),
     POPULAR("Popular", "movie/popular"),
     TOP("Top rated", "movie/top_rated"),
+    NEW("Now playing", "movie/now_playing"),
+    CONTINUE("Continue Watching", ""),
     SEARCH("Search", "search/multi"),
     SAVED("Watchlist", ""),
     FAVORITES("Favorites", ""),
@@ -84,7 +86,7 @@ enum class Shelf(val label: String, val path: String) {
     DISCOVER("Discover", ""),
     FOR_YOU("For you", ""),
     RELATED("More like this", "");
-    val local get() = this == SAVED || this == FAVORITES || this == HISTORY || this == WATCHED
+    val local get() = this == SAVED || this == FAVORITES || this == HISTORY || this == WATCHED || this == CONTINUE
 }
 
 fun checkStatus(code: Int) {
@@ -121,6 +123,41 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
     }
 
     fun discover(filter: Filters, page: Int = 1) = titles(filter.path(page), filter.tv)
+
+    internal fun browse(request: Listing, page: Int): CatalogPage {
+        require(page in 1..500)
+        val source = request.source
+        val path = when (source) {
+            Shelf.DISCOVER -> request.filters.path(page)
+            Shelf.SEARCH -> {
+                val q = URLEncoder.encode(request.query.trim().take(128), "UTF-8")
+                if (q.isEmpty()) {
+                    val type = if (request.kind == SearchKind.ALL) "all" else request.kind.endpoint
+                    "trending/$type/week?language=en-US&page=$page"
+                } else "search/${request.kind.endpoint}?language=en-US&include_adult=false&query=$q&page=$page"
+            }
+            else -> {
+                require(source.path.isNotEmpty())
+                "${source.path}?language=en-US&page=$page"
+            }
+        }
+        val data = JSONObject(get(path, token))
+        val results = data.getJSONArray("results")
+        val tv = source == Shelf.SERIES || (source == Shelf.DISCOVER && request.filters.tv) ||
+            (source == Shelf.SEARCH && request.kind == SearchKind.SHOWS)
+        val entries = (0 until results.length()).mapNotNull { i ->
+            val obj = results.optJSONObject(i) ?: return@mapNotNull null
+            if (obj.optBoolean("adult")) return@mapNotNull null
+            if (source == Shelf.SEARCH && (request.kind == SearchKind.PEOPLE || obj.optString("media_type") == "person")) {
+                val id = obj.optInt("id")
+                val name = obj.optString("name", "").trim()
+                if (id <= 0 || name.isEmpty()) return@mapNotNull null
+                val pathToPhoto = obj.optString("profile_path").takeIf { it.matches(Regex("/[a-zA-Z0-9_-]+[.](jpg|png|webp)")) }
+                CatalogItem.Person(Credit(id,name), pathToPhoto, obj.optString("known_for_department",""))
+            } else Film.read(obj, tv)?.let { CatalogItem.Title(it) }
+        }.distinctBy { it.key }
+        return CatalogPage(entries, page < data.optInt("total_pages",1).coerceAtMost(500))
+    }
 
     fun genres(tv: Boolean): List<Genre> {
         val type = if (tv) "tv" else "movie"

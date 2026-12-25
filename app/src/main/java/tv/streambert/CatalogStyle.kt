@@ -1,0 +1,144 @@
+package tv.streambert
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.tv.material3.*
+import coil.compose.AsyncImage
+import kotlinx.coroutines.*
+
+internal val Ink = Color(0xff090b10)
+internal val Muted = Color(0xffb5bbc7)
+internal val SurfaceTone = Color(0xff1a1e27)
+internal val Accent = Color(0xffff374e)
+
+@Composable
+internal fun Copy(text: String, size: Int = 14, color: Color = Color.White, lines: Int = 1,
+                  weight: FontWeight = FontWeight.Medium, modifier: Modifier = Modifier) {
+    Text(text, modifier, fontSize = size.sp, lineHeight = (size + 5).sp, color = color, maxLines = lines,
+        fontWeight = weight, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun Kicker(text: String) {
+    Text(text.uppercase(), fontSize = 11.sp, letterSpacing = 1.7.sp, color = Accent,
+        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun Chip(name: String, modifier: Modifier = Modifier, active: Boolean = false,
+                  flat: Boolean = false, size: Int = 14, click: () -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(7.dp)
+    Box(modifier.height(34.dp).onFocusChanged { focus = it.isFocused }
+        .background(when { focus -> Color.White; flat -> Color.Transparent
+            active -> Color(0xff46202c); else -> SurfaceTone },shape)
+        .clip(shape).clickable(onClick = click)
+        .padding(horizontal = if (flat) 10.dp else 11.dp), contentAlignment = Alignment.Center) {
+        Copy(name, size, when { focus -> Ink; active -> Color.White; else -> Muted },
+            weight = if (active || focus) FontWeight.Bold else FontWeight.Medium)
+        if (active) Box(Modifier.align(Alignment.BottomCenter).height(3.dp).width(23.dp)
+            .background(Accent,RoundedCornerShape(2.dp)))
+    }
+}
+
+@Composable
+internal fun Masthead(nav: CatalogNav, anchor: FocusRequester, profile: () -> Unit, settings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 34.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Canvas(Modifier.size(21.dp,23.dp)) {
+            val w = size.width
+            for (i in 0..2) drawLine(Accent,Offset(w*(.1f+i*.29f),size.height*(.66f+i*.12f)),
+                Offset(w*(.31f+i*.29f),size.height*(.10f+i*.12f)),w*.17f,StrokeCap.Round)
+        }
+        Text("Streambert", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = (-.6).sp)
+        Spacer(Modifier.width(20.dp))
+        Destination.entries.forEach { tab ->
+            val active = tab == nav.tab
+            Chip(tab.label, if (active) Modifier.focusRequester(anchor) else Modifier, active, true, 15) {
+                nav.navigate(tab)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val ctx = LocalContext.current
+        val prefs = ctx.getSharedPreferences("profiles",0)
+        val name = prefs.getString("name." + prefs.getString("active","main"),"Home") ?: "Home"
+        Action("Settings",Icons.Default.Settings,compact=true,click=settings)
+        Action("Profiles",Icons.Default.Person,compact=true,click=profile)
+        if (name != "Home") Copy(name.take(12),13,Muted)
+    }
+}
+
+@Composable
+internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
+    var url by remember { mutableStateOf(film.image(true)) }
+    LaunchedEffect(film.catalogKey) { delay(125); url = film.image(true) }
+    Box(modifier.background(Ink)) {
+        AsyncImage(url,null,Modifier.fillMaxHeight().fillMaxWidth(.78f).align(Alignment.CenterEnd),
+            contentScale=ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to Ink,.24f to Ink,.53f to Ink.copy(.72f),.84f to Ink.copy(.10f),1f to Ink.copy(.12f)))
+            .background(Brush.verticalGradient(0f to Ink.copy(.80f),.24f to Color.Transparent,
+                .63f to Color.Transparent,1f to Ink)))
+    }
+}
+
+@Composable
+internal fun Metadata(film: Film) {
+    Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (film.rating > 0) Copy("★ %.1f".format(film.rating),14,Color(0xffffcf66),weight=FontWeight.Bold)
+        if (film.year.isNotBlank()) Copy(film.year,14,Muted)
+        Copy(film.episode?.code ?: if (film.series) "TV series" else "Movie",13,Color.White,
+            modifier = Modifier.background(Color.White.copy(.13f),RoundedCornerShape(4.dp)).padding(horizontal=7.dp,vertical=2.dp))
+        film.episode?.runtime?.takeIf { it > 0 }?.let { Copy("$it min",13,Muted) }
+    }
+}
+
+@Composable
+internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgress? = null,
+                    watched: Boolean = false, wide: Boolean = false, focus: () -> Unit, open: () -> Unit) {
+    val film = (item as? CatalogItem.Title)?.film
+    Card(onClick = open, modifier = modifier.onFocusChanged { if (it.isFocused) focus() },
+        scale = CardDefaults.scale(focusedScale = 1.035f),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.5.dp,Color.White),
+            shape = RoundedCornerShape(8.dp)))) {
+        Box(Modifier.fillMaxSize().background(SurfaceTone),contentAlignment = Alignment.Center) {
+            val url = if (wide) film?.image(true) else item.image
+            if (!wide && film != null) Copy(item.name,14,lines=3,modifier=Modifier.padding(8.dp))
+            AsyncImage(url,item.name,Modifier.fillMaxSize(),contentScale = ContentScale.Crop)
+            if (wide || item is CatalogItem.Person) {
+                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(.25f to Color.Transparent,1f to Color.Black.copy(.94f)))
+                    .padding(11.dp),verticalArrangement=Arrangement.Bottom) {
+                    Copy(item.name,15,lines=2,weight=FontWeight.Bold)
+                    if (progress != null) Copy(listOfNotNull(film?.episode?.code,"${progress.remainingMinutes} min left").joinToString("   ·   "),12,Muted)
+                    if (item is CatalogItem.Person) Copy(item.role,12,Muted)
+                }
+            } else if (film != null) {
+                val badge = when {
+                    watched -> "✓ Watched"
+                    film.episode != null -> film.episode.code
+                    film.rating > 0 -> "★ %.1f".format(film.rating)
+                    else -> ""
+                }
+                if (badge.isNotEmpty()) Copy(badge,11,if (badge.startsWith("★")) Color(0xffffd477) else Color.White,
+                    weight=FontWeight.Bold,modifier=Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .background(Ink.copy(.88f),RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=2.dp))
+            }
+            if (progress != null) Box(Modifier.align(Alignment.BottomCenter)) { Progress(progress.fraction) }
+        }
+    }
+}

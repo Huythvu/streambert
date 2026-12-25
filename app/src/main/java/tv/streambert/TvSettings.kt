@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: () -> Unit, close: () -> Unit) {
+internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: () -> Unit, rows: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val playback = remember { context.personal("playback") }
     val captions = remember { context.personal("player_settings") }
@@ -42,7 +42,7 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
                 "Auto priority   " + (sources[priority] ?: "Last working"),
                 "Subtitles   " + (languages[language] ?: language),
                 "Imported subtitle size   $size",
-                "Ask who’s watching   " + state(chooser)
+                "Ask who’s watching   " + state(chooser), "Customize Home rows"
             ), close, focus, "Playback preferences apply to this profile. The startup prompt applies to everyone on this TV.") {
                 focus = it
                 when (it) {
@@ -53,6 +53,7 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
                         size = when (size) { 18 -> 23; 23 -> 28; 28 -> 33; else -> 18 }
                         captions.edit().putInt("size", size).apply()
                     }
+                    6 -> rows()
                     5 -> {
                         chooser = !chooser
                         profiles.edit().putBoolean("chooser", chooser).apply()

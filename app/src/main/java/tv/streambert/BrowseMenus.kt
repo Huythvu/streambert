@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
@@ -72,9 +73,8 @@ internal fun Choices(title: String, labels: List<String>, close: () -> Unit,
 }
 
 @Composable
-internal fun DiscoverMenu(api: Tmdb, current: Filters, close: () -> Unit, apply: (Filters) -> Unit) {
-    var f by remember { mutableStateOf(current) }
-    var field by remember { mutableIntStateOf(0) }
+internal fun DiscoverMenu(api: Tmdb, current: Filters, field: Int, close: () -> Unit, apply: (Filters) -> Unit) {
+    val f = current
     var genres by remember(f.tv) { mutableStateOf(emptyList<Genre>()) }
     var message by remember(f.tv) { mutableStateOf("") }
     val years = remember { (LocalDate.now().year downTo 1900).toList() }
@@ -91,31 +91,20 @@ internal fun DiscoverMenu(api: Tmdb, current: Filters, close: () -> Unit, apply:
             }
         }
     }
-    fun reset() { field = 0 }
+
     key(field, genres.size) {
         when (field) {
-            1 -> Choices("Type", listOf("Movies","TV shows"), ::reset, if (f.tv) 1 else 0) {
-                if (f.tv != (it == 1)) f = f.copy(tv = it == 1, genre = null)
-                reset()
+            1 -> Choices("Type", listOf("Movies","TV shows"), close, if (f.tv) 1 else 0) {
+                apply(if (f.tv == (it == 1)) f else f.copy(tv = it == 1, genre = null))
             }
-            2 -> Choices("Genre", listOf("Any genre") + genres.map { it.title }, ::reset,
-                genres.indexOf(f.genre) + 1, message) { f = f.copy(genre = genres.getOrNull(it-1)); reset() }
-            3 -> Choices("Release year", listOf("Any year") + years.map { it.toString() }, ::reset,
-                years.indexOf(f.year)+1) { f = f.copy(year = years.getOrNull(it-1)); reset() }
+            2 -> Choices("Genre", listOf("Any genre") + genres.map { it.title }, close,
+                genres.indexOf(f.genre) + 1, message) { apply(f.copy(genre = genres.getOrNull(it-1))) }
+            3 -> Choices("Release year", listOf("Any year") + years.map { it.toString() }, close,
+                years.indexOf(f.year)+1) { apply(f.copy(year = years.getOrNull(it-1))) }
             4 -> Choices("Minimum rating", scores.map { if (it == 0) "Any rating" else "★ $it or higher" },
-                ::reset, scores.indexOf(f.score)) { f = f.copy(score = scores[it]); reset() }
-            5 -> Choices("Sort by", SortBy.entries.map { it.title }, ::reset, f.sort.ordinal) {
-                f = f.copy(sort = SortBy.entries[it]); reset()
-            }
-            else -> Choices("Discover", listOf("Show results", if (f.tv) "TV shows" else "Movies",
-                f.genre?.title ?: "Any genre", f.year?.toString() ?: "Any year",
-                if (f.score == 0) "Any rating" else "★ ${f.score}+", "Sort by  ·  ${f.sort.title}",
-                "Reset filters"), close) {
-                when (it) {
-                    0 -> apply(f)
-                    6 -> f = Filters()
-                    else -> field = it
-                }
+                close, scores.indexOf(f.score)) { apply(f.copy(score = scores[it])) }
+            5 -> Choices("Sort by", SortBy.entries.map { it.title }, close, f.sort.ordinal) {
+                apply(f.copy(sort = SortBy.entries[it]))
             }
         }
     }

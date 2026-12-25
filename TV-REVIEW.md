@@ -22,6 +22,16 @@ The physical TV, live provider behavior, a real phone upload and a GitHub update
 
 ## Local 1.0 preview
 
+### Browsing in build 23
+
+- **Home** shows a preview as you move between posters. See all is the last card in a row. Customize Home rows under Settings. Continue Watching, Watchlist, For you and Favorites appear when populated.
+- **Discover** has filters above the grid. New pages load as you approach the last row. Open a movie and return to check that focus stays with the poster. Back from deep in a grid returns to its top.
+- **Library** includes Watchlist, Favorites, Continue Watching, History and Watched. Select the sort control to cycle through default order, A-Z and newest release year. Autoplay and TMDB connection and updates are under Settings.
+- **Search** accepts the remote letter pad, physical keys, system keyboard and voice input on devices with a speech recognizer. Search text goes to TMDB after a short pause. Opening a result saves that query to the active profile. People opens a filmography.
+- **Series** shows the season tabs and episode list in a separate panel. Check progress, watched status and upcoming dates against the selected season.
+
+### Playback and profiles
+
 APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 16 emulator. A separate generated video and sample catalog were used to exercise the toolbar, hidden skips, CC, season transitions, cast browsing and Home focus restoration. Live streams, external trailer handling, profile deletion and real-device behavior still need testing.
 
 1. From hidden playback, press OK to pause or Down to focus play/pause. Speed sits on the left. Previous and next appear beside play/pause when available. CC and Settings sit on the right. Check hidden ten-second skips and use Up for the timeline. Each tap seeks immediately. Hold for accelerated seeking. Back or OK dismisses the timeline and keeps the new position.

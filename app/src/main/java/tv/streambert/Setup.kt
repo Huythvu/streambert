@@ -37,7 +37,8 @@ fun qrImage(matrix: com.google.zxing.common.BitMatrix): ImageBitmap {
 
 @Composable
 fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
-                message: String = "", profile: Boolean = false, submit: (String) -> Unit) {
+                message: String = "", profile: Boolean = false, initial: String = "",
+                liveSearch: ((String) -> Unit)? = null, submit: (String) -> Unit) {
     val context = LocalContext.current
     val input = remember {
         EditText(context).apply {
@@ -50,6 +51,17 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
             setTextColor(android.graphics.Color.WHITE)
             setHintTextColor(android.graphics.Color.LTGRAY)
             hint = if (secret) "API Read Access Token" else if (profile) "Profile name" else "Movie or show"
+            if (liveSearch != null) {
+                setText(initial)
+                setSelection(length())
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        liveSearch(s?.toString().orEmpty())
+                    }
+                })
+            }
         }
     }
     fun accept() {

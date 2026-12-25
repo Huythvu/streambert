@@ -1,0 +1,134 @@
+package tv.streambert
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.tv.material3.*
+import coil.compose.AsyncImage
+import kotlinx.coroutines.*
+
+internal class HomeData(first: List<Film>?) {
+    val rows = mutableStateMapOf<Shelf,List<Film>>().apply {
+        if (!first.isNullOrEmpty()) put(Shelf.WEEK,first)
+    }
+    var failure by mutableStateOf("")
+    var refresh by mutableIntStateOf(0)
+}
+
+// Network connectivity can come up a few seconds after the TV launches the app.
+internal suspend fun loadShelf(source: Shelf, fetch: () -> List<Film>): List<Film> {
+    for (attempt in 0..2) {
+        try {
+            return withContext(Dispatchers.IO) { fetch() }
+        } catch (e: java.io.IOException) {
+            if (source != Shelf.WEEK || e is DiscoveryError || attempt == 2) throw e
+            delay(1200L * (attempt + 1))
+        }
+    }
+    return emptyList()
+}
+
+@Composable
+internal fun LoadHome(api: Tmdb, home: HomeData, seeds: List<Film>, enabled: Set<Shelf>) {
+    LaunchedEffect(home.refresh, enabled) {
+        home.failure = ""
+        for (source in listOf(Shelf.WEEK,Shelf.SERIES,Shelf.NEW,Shelf.TOP)) {
+            if ((source != Shelf.WEEK && source !in enabled) || !home.rows[source].isNullOrEmpty()) continue
+            try {
+                home.rows[source] = loadShelf(source) { api.movies(source) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (source == Shelf.WEEK) home.failure = friendlyError(e)
+            }
+        }
+    }
+    val distinct = seeds.distinctBy { it.catalogKey }.take(3)
+    LaunchedEffect(distinct.map { it.catalogKey }, enabled) {
+        if (distinct.isEmpty() || Shelf.FOR_YOU !in enabled) {
+            home.rows.remove(Shelf.FOR_YOU)
+            return@LaunchedEffect
+        }
+        delay(700)
+        try {
+            home.rows[Shelf.FOR_YOU] = withContext(Dispatchers.IO) { api.recommendations(distinct) }
+        } catch (e: Exception) { if (e is CancellationException) throw e }
+    }
+}
+
+@Composable
+internal fun HomeScreen(nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
+                       recent: Map<String,WatchProgress>, history: WatchHistory, open: (Film) -> Unit) {
+    val source = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
+    val titles = rows[source].orEmpty()
+    val index = (nav.positions[source] ?: 0).coerceIn(0,titles.lastIndex.coerceAtLeast(0))
+    val film = titles.getOrNull(index)
+    val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var restore by remember { mutableStateOf(true) }
+    LaunchedEffect(film != null) {
+        if (film != null && restore) {
+            withFrameNanos { }
+            focus.requestFocus()
+            restore = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth(.56f).height(198.dp).padding(start=37.dp,bottom=12.dp),
+            verticalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterVertically)) {
+            if (film != null) {
+                Kicker(if (source == Shelf.CONTINUE) "Continue watching" else source!!.heading)
+                Copy(film.name,if (film.name.length > 27) 25 else 33,lines=2,weight=FontWeight.Black)
+                Metadata(film)
+                Copy(film.episode?.overview?.ifBlank { film.summary } ?: film.summary,14,Color(0xffe0e1e6),if (film.name.length > 27) 2 else 3)
+                if (home.failure.isNotEmpty()) Chip("Retry trending movies") { home.refresh++ }
+            } else if (home.failure.isNotEmpty()) {
+                Copy(home.failure,15,lines=2)
+                Chip("Try again") { home.refresh++ }
+            } else Copy("Loading your home…",17,Muted)
+        }
+        Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            rows.forEach { (row,items) ->
+                key(row) {
+                    val wide = row == Shelf.CONTINUE
+                    val position = (nav.positions[row] ?: 0).coerceIn(0,items.lastIndex)
+                    val state = rememberLazyListState(if (row == source) (position-2).coerceAtLeast(0) else 0)
+                    Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Copy(row.heading,18,weight=FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Copy(if (row == source) "${index+1}   /   ${items.size}" else "",12,Muted,modifier=Modifier.padding(5.dp))
+                    }
+                    val width = if (wide) 218 else 120
+                    val height = if (wide) 122 else 180
+                    LazyRow(Modifier.fillMaxWidth().height((height+16).dp),state=state,
+                        contentPadding=PaddingValues(horizontal=37.dp,vertical=8.dp),
+                        horizontalArrangement=Arrangement.spacedBy(13.dp)) {
+                        itemsIndexed(items,key={ _, item -> item.key }) { i, item ->
+                            Poster(CatalogItem.Title(item),Modifier.size(width.dp,height.dp)
+                                .then(if (row == source && i == index) Modifier.focusRequester(focus) else Modifier),
+                                recent[item.key], !item.series && history.isWatched(item), wide, focus={
+                                    nav.homeSource = row
+                                    nav.positions[row] = i
+                                    if (row == rows.keys.first()) scope.launch { scroll.scrollTo(0) }
+                                }) { open(item) }
+                        }
+                        item { Chip("See all  ›", Modifier.size(width.dp,height.dp)) { nav.expanded = row } }
+                    }
+                }
+            }
+        }
+    }
+}
