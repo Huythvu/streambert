@@ -41,6 +41,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
     val context = LocalContext.current
     val input = remember {
         EditText(context).apply {
+            enablePasteKeys(replaceAll = secret)
             isSingleLine = true
             isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_NORMAL
@@ -62,7 +63,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
         Column(Modifier.background(Color(0xff17191f), RoundedCornerShape(16.dp)).padding(24.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Label(if (secret) "Connect TMDB" else if (profile) "Profile name" else "Search movies and TV shows", 22)
-            if (secret) Label("Paste using your paired phone keyboard or type on the TV.", 14, false)
+            if (secret) Label("Paste replaces the token using text from the TV clipboard.", 14, false)
             AndroidView(factory = {
                 input.apply {
                     post {
@@ -83,6 +84,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(message) { if (message.isNotBlank()) focus.requestFocus() }
                 Action(if (secret) "Connect" else if (profile) "Save" else "Search", Icons.Default.Check, Modifier.focusRequester(focus)) { accept() }
+                Action("Paste", Icons.Default.Add) { input.pasteText(replaceAll = secret) }
                 Action("Cancel", Icons.Default.Close, click = dismiss)
             }
         }

@@ -31,4 +31,6 @@ APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 
 5. In Auto, try another episode of the same series. Last working prioritizes the last source that played for this profile. A fixed manual source still overrides Auto. Check video dimensions in player settings.
 6. Create a disposable profile. Check deletion cancellation, then confirm removal and verify the original Home profile is preserved.
 
+APK 17 adds Paste for token, search, profile and direct link fields. With the on-screen keyboard open, press Back once and move down to Paste. The token field replaces its full contents. Other fields insert at the cursor or replace selected text. In an isolated search dialog, simulated clipboard text worked with the remote, Ctrl+V and Shift+Insert. Windows clipboard synchronization still needs a real keyboard check.
+
 Keep the 1.0 preview local until approved for publication.
