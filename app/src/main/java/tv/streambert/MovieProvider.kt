@@ -23,7 +23,7 @@ data class FrameSample(val seconds: Double, val frames: Long, val duration: Int 
     }
 }
 
-// Only desktop movie routes that accept a numeric TMDB ID without Electron interception.
+// Only desktop routes that accept a numeric TMDB ID without Electron interception.
 enum class MovieProvider(val label: String, val host: String) {
     VIDRIFT("Vidrift", "embed.vidrift.net"),
     VIDNEST("Vidnest", "vidnest.fun"),
@@ -39,10 +39,21 @@ enum class MovieProvider(val label: String, val host: String) {
         return "https://$host$route"
     }
 
-    fun allowsNavigation(url: String, id: Int): Boolean = runCatching {
+    fun playerUrl(id: Int, episode: Episode?): String {
+        require(id > 0)
+        if (episode == null) return movieUrl(id)
+        val path = "$id/${episode.season}/${episode.number}"
+        return "https://$host" + when (this) {
+            VIDRIFT -> "/embed/tv/$path?hide=next,episodes,cast&brandColor=e50914"
+            VIDNEST -> "/tv/$path"
+            AETHER -> "/media/tmdb-tv-$path"
+        }
+    }
+
+    fun allowsNavigation(url: String, id: Int, episode: Episode? = null): Boolean = runCatching {
         val uri = URI(url)
         uri.scheme == "https" && uri.host == host && uri.userInfo == null &&
-            uri.port in listOf(-1, 443) && uri.rawPath.trimEnd('/') == URI(movieUrl(id)).rawPath
+            uri.port in listOf(-1, 443) && uri.rawPath.trimEnd('/') == URI(playerUrl(id, episode)).rawPath
     }.getOrDefault(false)
 
     companion object {

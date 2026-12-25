@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -34,9 +35,9 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("tmdb_watchlist", 0) }
     val saved = remember {
-        mutableStateMapOf<Int, Film>().apply {
+        mutableStateMapOf<String, Film>().apply {
             prefs.all.values.forEach { raw ->
-                runCatching { Film.read(JSONObject(raw as String)) }.getOrNull()?.let { put(it.id, it) }
+                runCatching { Film.read(JSONObject(raw as String)) }.getOrNull()?.let { put(it.catalogKey, it) }
             }
         }
     }
@@ -48,7 +49,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val playback = remember { context.getSharedPreferences("playback", 0) }
     val history = remember { WatchHistory(context.getSharedPreferences("movie_progress", 0)) }
     var recent by remember { mutableStateOf(history.read()) }
-    var recentId by remember { mutableStateOf<Int?>(null) }
+    var recentId by remember { mutableStateOf<String?>(null) }
     var startAt by remember { mutableIntStateOf(0) }
     var switching by remember { mutableStateOf(false) }
     var preferred by remember { mutableStateOf(MovieProvider.fromId(playback.getString("provider", null))) }
@@ -64,7 +65,8 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     val nav = remember { FocusRequester() }
     val card = remember { FocusRequester() }
     val visible = if (shelf == Shelf.SAVED) saved.values.sortedBy { it.name } else films
-    val continuing = recent.firstOrNull { it.film.id == recentId }
+    val cards = remember(recent) { recent.distinctBy { it.film.catalogKey } }
+    val continuing = cards.firstOrNull { it.film.catalogKey == recentId }
     val selected = continuing?.film ?: visible.getOrNull(selection) ?: visible.firstOrNull()
     val showRecent = shelf == Shelf.WEEK && recent.isNotEmpty()
     val recentRow = rememberLazyListState()
@@ -101,17 +103,53 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     }
     if (detail != null) {
         val movie = detail!!
-        val progress = recent.firstOrNull { it.film.id == movie.id }
+        val progress = recent.firstOrNull { it.film.key == movie.key }
+        var next by remember(movie.key) { mutableStateOf<Episode?>(null) }
+        var previous by remember(movie.key) { mutableStateOf<Episode?>(null) }
+        val episode = movie.episode
+        LaunchedEffect(movie.key) {
+            if (episode != null) {
+                try {
+                    val neighbors = withContext(Dispatchers.IO) { api.neighbors(movie.id, episode) }
+                    previous = neighbors.first
+                    next = neighbors.second
+                }
+                catch (e: Exception) { if (e is CancellationException) throw e }
+            }
+        }
+        val added = saved.containsKey(movie.catalogKey)
+        fun toggleSaved() {
+            val key = movie.catalogKey
+            if (added) {
+                saved.remove(key)
+                prefs.edit().remove(key).apply()
+            } else {
+                val title = movie.copy(episode = null)
+                saved[key] = title
+                prefs.edit().putString(key, title.json()).apply()
+            }
+        }
         fun stop() {
             playing = false
             recent = history.read()
         }
+        fun advance(play: Boolean, target: Episode? = next) {
+            val following = target ?: return
+            stop()
+            val title = movie.copy(episode = following)
+            detail = title
+            startAt = recent.firstOrNull { it.film.key == title.key }?.position ?: 0
+            playing = play
+        }
         if (playing) {
-            ProviderPlayer(movie, preferred, startAt, history, onSwitch = {
+            key(movie.key) { ProviderPlayer(movie, preferred, startAt, history,
+                previous = if (previous != null) ({ advance(true, previous) }) else null,
+                next = if (next != null) ({ advance(true) }) else null,
+                ended = { if (next != null) advance(false) else stop() }, onSwitch = {
                 stop()
                 switching = true
                 picking = true
-            }, onExit = ::stop)
+            }, onExit = ::stop) }
             return
         }
         if (picking) {
@@ -130,11 +168,25 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
             return
         }
         val back = remember { FocusRequester() }
+        var selectedEpisode by remember(movie.catalogKey) { mutableStateOf<Episode?>(null) }
         fun close() {
+            if (episode != null) {
+                selectedEpisode = episode
+                detail = movie.copy(episode = null)
+                return
+            }
             if (selection >= visible.size) selection = (visible.size - 1).coerceAtLeast(0)
             detail = null
         }
         BackHandler { close() }
+        if (movie.series && episode == null) {
+            val last = recent.firstOrNull { it.film.catalogKey == movie.catalogKey }?.film?.episode
+            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, ::close) {
+                selectedEpisode = it
+                detail = movie.copy(episode = it)
+            }
+            return
+        }
         LaunchedEffect(Unit) { back.requestFocus() }
         FilmArt(movie)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(44.dp),
@@ -157,25 +209,15 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                     startAt = 0
                     playing = true
                 }
-                Action("Source: " + (preferred?.label ?: "Auto"), Icons.Default.ArrowDropDown) { picking = true }
-                val added = saved.containsKey(movie.id)
-                Action(if (added) "Saved" else "Watchlist", if (added) Icons.Default.Check else Icons.Default.Add) {
-                    val key = movie.id.toString()
-                    if (added) {
-                        saved.remove(movie.id)
-                        prefs.edit().remove(key).apply()
-                    } else {
-                        saved[movie.id] = movie
-                        prefs.edit().putString(key, movie.json()).apply()
-                    }
-                }
+                Action("Playback source", Icons.Default.Settings, compact = true) { picking = true }
+                Action(if (added) "Saved" else "Watchlist", if (added) Icons.Default.Check else Icons.Default.Add, click = ::toggleSaved)
             }
+            if (next != null) Action("Next episode   " + next!!.code, Icons.Default.PlayArrow) { advance(true) }
             if (progress != null) Action("Remove from Continue Watching", Icons.Default.Close) {
                 back.requestFocus()
-                history.remove(movie.id)
+                history.remove(movie)
                 recent = history.read()
             }
-            Label("Press ↑ during playback to switch sources. Web players receive this movie’s TMDB ID.", 14, false)
         }
         return
     }
@@ -183,9 +225,10 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     LaunchedEffect(Unit) { if (continuing == null) nav.requestFocus() }
     LaunchedEffect(loading, revision) {
         if (showRecent && continuing != null) {
-            recentRow.scrollToItem(recent.indexOf(continuing))
+            recentRow.scrollToItem(cards.indexOf(continuing))
             withFrameNanos { }
-            resumeCard.requestFocus()
+            if (recentRow.layoutInfo.visibleItemsInfo.any { it.index == cards.indexOf(continuing) })
+                resumeCard.requestFocus()
         } else if (!loading && visible.isNotEmpty()) {
             row.scrollToItem(selection)
             withFrameNanos { }
@@ -200,6 +243,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
             Shelf.entries.forEach { tab ->
                 val icon = when (tab) {
                     Shelf.WEEK -> Icons.Default.Home
+                    Shelf.SERIES -> Icons.AutoMirrored.Filled.List
                     Shelf.POPULAR -> Icons.Default.Star
                     Shelf.TOP -> Icons.Default.ThumbUp
                     Shelf.SEARCH -> Icons.Default.Search
@@ -214,7 +258,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             when {
-                loading -> Label("Loading movies…", 20)
+                loading -> Label("Loading…", 20)
                 error.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Label(error, 17)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -224,8 +268,8 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                 }
                 selected != null -> FilmInfo(selected, false, showRecent)
                 else -> Label(when (shelf) {
-                    Shelf.SAVED -> "Save a movie from its details page to see it here."
-                    Shelf.SEARCH -> "No matches. Try another movie title."
+                    Shelf.SAVED -> "Save a movie or series to see it here."
+                    Shelf.SEARCH -> "No matches. Try another title."
                     else -> "No titles available."
                 }, 18)
             }
@@ -234,12 +278,12 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
             Label("Continue Watching", 18)
             LazyRow(state = recentRow, modifier = Modifier.fillMaxWidth().height(116.dp),
                 contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                itemsIndexed(recent, key = { _, item -> item.film.id }) { _, item ->
+                itemsIndexed(cards, key = { _, item -> item.film.catalogKey }) { _, item ->
                     val movie = item.film
-                    Card(onClick = { recentId = movie.id; detail = movie },
+                    Card(onClick = { recentId = movie.catalogKey; detail = movie },
                         modifier = Modifier.size(190.dp, 98.dp)
-                            .then(if (recentId == movie.id) Modifier.focusRequester(resumeCard) else Modifier)
-                            .onFocusChanged { if (it.isFocused) recentId = movie.id },
+                            .then(if (recentId == movie.catalogKey) Modifier.focusRequester(resumeCard) else Modifier)
+                            .onFocusChanged { if (it.isFocused) recentId = movie.catalogKey },
                         border = CardDefaults.border(focusedBorder = Border(
                             BorderStroke(3.dp, Color.White), shape = RoundedCornerShape(8.dp)))) {
                         Box(Modifier.fillMaxSize().background(Color(0xff24262e))) {
@@ -247,7 +291,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
                             Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
                                 listOf(Color.Transparent, Color.Black.copy(.94f)))).padding(9.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
-                                Text(movie.name, color = Color.White, fontWeight = FontWeight.Bold,
+                                Text(movie.displayName, color = Color.White, fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Label("${item.remainingMinutes} min left", 12, false)
                                 Progress(item.fraction)
@@ -260,7 +304,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
         Label(if (shelf == Shelf.SEARCH) "Results for “" + query.take(45) + "”" else shelf.label, 18)
         LazyRow(state = row, modifier = Modifier.fillMaxWidth().height(if (showRecent) 152.dp else 192.dp),
             contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            itemsIndexed(visible, key = { _, movie -> movie.id }) { index, movie ->
+            itemsIndexed(visible, key = { _, movie -> movie.catalogKey }) { index, movie ->
                 Card(onClick = { selection = index; detail = movie },
                     modifier = Modifier.width(if (showRecent) 90.dp else 116.dp).height(if (showRecent) 134.dp else 174.dp)
                         .then(if (index == selection) Modifier.focusRequester(card) else Modifier)
@@ -283,9 +327,9 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
 }
 
 @Composable
-private fun FilmArt(movie: Film) {
+internal fun FilmArt(movie: Film) {
     var url by remember { mutableStateOf(movie.image(true)) }
-    LaunchedEffect(movie.id) { delay(160); url = movie.image(true) }
+    LaunchedEffect(movie.catalogKey) { delay(160); url = movie.image(true) }
     AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
         0f to Color.Black.copy(.95f), .45f to Color.Black.copy(.72f), 1f to Color.Transparent))
@@ -296,11 +340,12 @@ private fun FilmArt(movie: Film) {
 @Composable
 private fun FilmInfo(movie: Film, details: Boolean, compact: Boolean = false) {
     Column(Modifier.fillMaxWidth(if (details) .68f else .62f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(movie.name, fontSize = if (details) 35.sp else 29.sp, lineHeight = 36.sp,
+        Text(movie.displayName, fontSize = if (details) 35.sp else 29.sp, lineHeight = 36.sp,
             fontWeight = FontWeight.Black, maxLines = if (details) 4 else if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = Color.White)
-        val meta = listOf(movie.year, if (movie.rating > 0) "★ %.1f".format(movie.rating) else "Unrated")
+        val meta = listOf(if (movie.series) "TV series" else "Movie", movie.year, if (movie.rating > 0) "★ %.1f".format(movie.rating) else "Unrated")
         Label(meta.filter(String::isNotBlank).joinToString("    •    "), 14)
-        Text(movie.summary.ifBlank { "No synopsis available." }, color = Color.White,
+        movie.episode?.let { Label(it.title, 19) }
+        Text(movie.episode?.overview?.takeIf { it.isNotBlank() } ?: movie.summary.ifBlank { "No synopsis available." }, color = Color.White,
             fontSize = 15.sp, lineHeight = 20.sp, maxLines = if (details) 6 else if (compact) 2 else 3,
             overflow = TextOverflow.Ellipsis)
     }

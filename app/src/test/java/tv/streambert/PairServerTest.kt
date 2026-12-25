@@ -67,6 +67,25 @@ class PairServerTest {
         session(0).use { assertNull(it.receive()) }
     }
 
+    @Test fun subtitleUploadUsesSeparateSessionAndLargerBound() {
+        val content = "1\n00:00:01,000 --> 00:01:00,000\nSubtitle text\n\n" + " ".repeat(60000)
+        PairServer(loopback, byteArrayOf(), byteArrayOf(), 5000, subtitles = true).use { server ->
+            val uri = URI(server.url)
+            val result = CompletableFuture.supplyAsync { server.receive() }
+            assertTrue(send(uri, seal(uri, "002345:$content")).contains("202"))
+            val file = result.get(3, TimeUnit.SECONDS)!!
+            assertEquals("002345", file.code)
+            assertEquals("Subtitle text", SubtitleFile.parse(file.token).at(3000))
+        }
+        session().use { server ->
+            val uri = URI(server.url)
+            val result = CompletableFuture.supplyAsync { server.receive() }
+            assertTrue(send(uri, seal(uri, "002345:1\n00:00:00,100 --> 00:01:00,000\nText")).contains("400"))
+            assertTrue(send(uri, seal(uri, "002345:$token")).contains("202"))
+            assertEquals(token, result.get(3, TimeUnit.SECONDS)?.token)
+        }
+    }
+
     @Test fun eachNewQrIsIndependent() {
         session().use { first ->
             session().use { second ->

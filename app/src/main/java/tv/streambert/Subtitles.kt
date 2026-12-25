@@ -1,0 +1,99 @@
+package tv.streambert
+
+import android.net.Uri
+import android.content.ContentResolver
+import java.util.Locale
+
+internal data class CaptionTrack(val index: Int, val title: String, val active: Boolean, val language: String = "") {
+    val preference get() = language.ifBlank { title }.lowercase(Locale.ROOT)
+}
+
+internal fun parseTracks(raw: String?): List<CaptionTrack> = runCatching {
+    val items = org.json.JSONArray(raw ?: "[]")
+    (0 until minOf(items.length(), 100)).mapNotNull { i ->
+        val item = items.optJSONObject(i) ?: return@mapNotNull null
+        val index = item.optInt("index", -1)
+        if (index !in 0..999) return@mapNotNull null
+        val language = Locale.forLanguageTag(item.optString("lang")).getDisplayName(Locale.ENGLISH)
+        val label = item.optString("title").trim().ifBlank { language }.ifBlank { "Track " + (i+1) }
+        CaptionTrack(index, label.take(70), item.optBoolean("active"), item.optString("lang").take(32))
+    }
+}.getOrDefault(emptyList())
+
+// The only value sent back to the page is a numeric index. Keep file contents on the TV.
+internal fun captionScript(choice: Int? = null): String {
+    require(choice == null || choice in -1..999)
+    return """
+    (function(){
+      const v=document.querySelector('video');
+      if(!v) return [];
+      const pick=$choice;
+      const tracks=Array.from(v.textTracks).map((t,index)=>({t,index}))
+        .filter(x=>x.t.kind==='subtitles'||x.t.kind==='captions');
+      if(tracks.length){
+        if(pick!==null && (pick===-1 || tracks.some(x=>x.index===pick))){
+          tracks.forEach(x=>x.t.mode=x.index===pick?'showing':'disabled');
+        }
+        return tracks.map(x=>({index:x.index,title:x.t.label,lang:x.t.language,active:x.t.mode==='showing'}));
+      }
+      if(typeof window.jwplayer==='function'){
+        const p=window.jwplayer();
+        if(p && p.getCaptionsList && p.setCurrentCaptions && p.getCurrentCaptions){
+          const list=p.getCaptionsList();
+          if(pick!==null && pick<list.length) p.setCurrentCaptions(pick<0?0:pick);
+          return list.map((t,index)=>({index,title:t.label,lang:t.language,
+            active:index===p.getCurrentCaptions()})).slice(1);
+        }
+      }
+      return [];
+    })()
+    """
+}
+
+internal data class Cue(val start: Long, val end: Long, val text: String)
+
+internal class SubtitleFile private constructor(private val cues: List<Cue>) {
+    fun at(ms: Long): String {
+        val i = cues.binarySearchBy(ms) { it.start }.let { if (it >= 0) it else -it-2 }
+        if (i < 0) return ""
+        return cues[i].takeIf { ms < it.end }?.text.orEmpty()
+    }
+
+    companion object {
+        private val timestamp = Regex("""(?:(\d{1,3}):)?(\d\d):(\d\d)[,.](\d{3})""")
+        private fun millis(match: MatchResult): Long {
+            val (h,m,s,ms) = match.destructured
+            return ((h.toLongOrNull() ?: 0L)*3600 + m.toLong()*60 + s.toLong())*1000 + ms.toLong()
+        }
+        fun parse(source: String): SubtitleFile {
+            val rows = source.removePrefix("\uFEFF").replace("\r\n","\n").replace('\r','\n')
+                .split(Regex("\n[ \\t]*\n")).mapNotNull { block ->
+                    val lines = block.trim().lines()
+                    val at = lines.indexOfFirst { it.contains("-->") }
+                    if (at !in 0..1) return@mapNotNull null
+                    val times = timestamp.findAll(lines[at]).take(2).map(::millis).toList()
+                    val text = lines.drop(at+1).joinToString("\n").take(1000)
+                        .replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").trim()
+                    if (times.size != 2 || times[1] <= times[0] || text.isEmpty()) null
+                    else Cue(times[0],times[1],text)
+                }.sortedBy { it.start }
+            require(rows.isNotEmpty())
+            return SubtitleFile(rows)
+        }
+
+        fun read(resolver: ContentResolver, uri: Uri): SubtitleFile {
+            require(uri.scheme == "content")
+            return requireNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use {
+                val text = StringBuilder()
+                val chunk = CharArray(4096)
+                while (true) {
+                    val count = it.read(chunk)
+                    if (count < 0) break
+                    require(text.length + count <= 2_000_000)
+                    text.append(chunk, 0, count)
+                }
+                parse(text.toString())
+            }
+        }
+    }
+}

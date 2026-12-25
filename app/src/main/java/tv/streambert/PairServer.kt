@@ -19,7 +19,8 @@ class PairServer(
     address: InetAddress,
     private val page: ByteArray,
     private val script: ByteArray,
-    private val ttlMillis: Long = 300_000
+    private val ttlMillis: Long = 300_000,
+    private val subtitles: Boolean = false
 ) : Closeable {
     private val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
     private val listener = ServerSocket(0, 4, address).apply { soTimeout = 500 }
@@ -81,11 +82,19 @@ class PairServer(
             "POST /pair HTTP/1.1" -> {
                 val length = headers["content-length"]?.toIntOrNull() ?: 0
                 if (headers["origin"] != "http://$authority" ||
-                    headers["content-type"] != "application/octet-stream" || length !in 55..4131) {
+                    headers["content-type"] != "application/octet-stream" ||
+                    length !in (if (subtitles) 36..2_000_035 else 55..4131)) {
                     reply(socket,"403 Forbidden")
                     return null
                 }
-                val packet = ByteArray(length) { readByte().toByte() }
+                val packet = ByteArray(length)
+                var offset = 0
+                while (offset < length) {
+                    check(System.nanoTime() < deadline && remaining > 0)
+                    val count = input.read(packet, offset, length - offset)
+                    check(count > 0)
+                    offset += count
+                }
                 val request = runCatching { decode(packet) }.getOrNull()
                 if (request == null || remaining == 0L) {
                     reply(socket,"400 Bad Request")
@@ -107,7 +116,8 @@ class PairServer(
             val text = plain.toString(Charsets.UTF_8)
             val code = text.substringBefore(':')
             require(code.matches(Regex("[0-9]{6}")) && text[6] == ':')
-            return PairRequest(code, cleanToken(text.substring(7)))
+            val payload = text.substring(7)
+            return PairRequest(code, if (subtitles) payload else cleanToken(payload))
         } finally { plain.fill(0) }
     }
 

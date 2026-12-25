@@ -33,13 +33,13 @@ class WatchHistory(private val prefs: SharedPreferences) {
         if (duration !in 1..86400) return
         val edit = prefs.edit()
         if (WatchProgress.resumable(position, duration)) {
-            edit.putString(film.id.toString(), WatchProgress(film, position, duration,
+            edit.putString(film.key, WatchProgress(film, position, duration,
                 System.currentTimeMillis()).encode())
-        } else edit.remove(film.id.toString())
+        } else edit.remove(film.key)
         edit.apply()
     }
 
-    fun remove(id: Int) = prefs.edit().remove(id.toString()).apply()
+    fun remove(film: Film) = prefs.edit().remove(film.key).apply()
 }
 
 // One tracker per provider attempt. Only moving video can replace a saved checkpoint.
@@ -67,6 +67,14 @@ class PlaybackTracker(val target: Int) {
         }
         if (started && sample?.paused == true) {
             idleSeconds = 0
+            // A remote seek can land while paused. Keep the confirmed timeline without
+            // counting a pause or the provider's initial bookmark as playback.
+            if (duration > 0 && sample.duration == duration && sample.seconds.toInt() != position &&
+                sample.seconds in 0.0..duration.toDouble()) {
+                position = sample.seconds.toInt()
+                previous = sample
+                return Event.SAVE
+            }
             return Event.WAIT
         }
         if (++idleSeconds >= 25) return Event.TIMEOUT

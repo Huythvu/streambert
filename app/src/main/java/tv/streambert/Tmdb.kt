@@ -23,10 +23,22 @@ fun cleanToken(input: String): String {
     return value
 }
 
+data class Season(val number: Int, val name: String)
+data class Episode(val season: Int, val number: Int, val title: String, val overview: String = "",
+                   val still: String? = null, val runtime: Int = 0, val airDate: String = "") {
+    init { require(season >= 0 && number > 0) }
+    val code get() = "S${season} E${number}"
+    val upcoming get() = airDate.isNotEmpty() && airDate > java.time.LocalDate.now().toString()
+}
+
 data class Film(
     val id: Int, val name: String, val year: String, val summary: String,
-    val poster: String?, val backdrop: String?, val rating: Double
+    val poster: String?, val backdrop: String?, val rating: Double,
+    val series: Boolean = false, val episode: Episode? = null
 ) {
+    val catalogKey get() = if (series) "tv.$id" else id.toString()
+    val key get() = episode?.let { "$catalogKey.${it.season}.${it.number}" } ?: catalogKey
+    val displayName get() = episode?.let { "$name  ·  ${it.code}" } ?: name
     fun image(hero: Boolean): String? {
         val path = if (hero) backdrop ?: poster else poster ?: backdrop
         return path?.let { "https://image.tmdb.org/t/p/" + (if (hero) "w1280" else "w342") + it }
@@ -34,26 +46,37 @@ data class Film(
 
     fun json() = JSONObject().put("id", id).put("title", name).put("release_date", year)
         .put("overview", summary).put("poster_path", poster).put("backdrop_path", backdrop)
-        .put("vote_average", rating).toString()
+        .put("vote_average", rating).put("media_type", if (series) "tv" else "movie")
+        .apply { episode?.let {
+            put("season", it.season).put("episode", it.number).put("episode_title", it.title)
+            put("episode_overview", it.overview).put("still", it.still).put("runtime", it.runtime)
+            put("air_date", it.airDate)
+        } }.toString()
 
     companion object {
-        fun read(obj: JSONObject): Film? {
+        fun read(obj: JSONObject, isTv: Boolean = false): Film? {
             fun field(key: String) = if (obj.isNull(key)) "" else obj.optString(key).trim()
             fun art(key: String) = field(key).takeIf { it.matches(Regex("/[a-zA-Z0-9_-]+\\.(jpg|png|webp)")) }
             val id = obj.optInt("id")
-            val title = field("title")
+            if (field("media_type") !in listOf("", "tv", "movie")) return null
+            val series = isTv || field("media_type") == "tv"
+            val title = if (series) field("name").ifBlank { field("title") } else field("title")
             if (id <= 0 || title.isBlank() || obj.optBoolean("adult")) return null
-            return Film(id, title, field("release_date").take(4), field("overview"),
-                art("poster_path"), art("backdrop_path"), obj.optDouble("vote_average", 0.0))
+            val episode = if (series && obj.has("episode")) Episode(obj.getInt("season"), obj.getInt("episode"),
+                field("episode_title"), field("episode_overview"), art("still"), obj.optInt("runtime"), field("air_date")) else null
+            val date = if (series) field("first_air_date").ifBlank { field("release_date") } else field("release_date")
+            return Film(id, title, date.take(4), field("overview"),
+                art("poster_path"), art("backdrop_path"), obj.optDouble("vote_average", 0.0), series, episode)
         }
     }
 }
 
 enum class Shelf(val label: String, val path: String) {
     WEEK("Trending", "trending/movie/week"),
+    SERIES("TV shows", "trending/tv/week"),
     POPULAR("Popular", "movie/popular"),
     TOP("Top rated", "movie/top_rated"),
-    SEARCH("Search", "search/movie"),
+    SEARCH("Search", "search/multi"),
     SAVED("Watchlist", "")
 }
 
@@ -89,8 +112,51 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
             "&include_adult=false&query=" + URLEncoder.encode(query.trim(), "UTF-8") else ""
         val response = get(shelf.path + "?language=en-US" + params, token)
         val results = JSONObject(response).getJSONArray("results")
-        return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let(Film::read) }
-            .distinctBy { it.id }
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let { obj ->
+            Film.read(obj, shelf == Shelf.SERIES)
+        } }.distinctBy { it.catalogKey }
+    }
+
+    fun seasons(id: Int): List<Season> {
+        require(id > 0)
+        val list = JSONObject(get("tv/$id?language=en-US", token)).getJSONArray("seasons")
+        return (0 until list.length()).mapNotNull {
+            val item = list.optJSONObject(it) ?: return@mapNotNull null
+            val n = item.optInt("season_number", -1)
+            if (n < 0 || item.optInt("episode_count", 1) == 0) return@mapNotNull null
+            Season(n, item.optString("name", "").ifBlank { if (n == 0) "Specials" else "Season $n" })
+        }.distinctBy { it.number }.sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }
+    }
+
+    fun episodes(id: Int, season: Int): List<Episode> {
+        require(id > 0 && season >= 0)
+        val list = JSONObject(get("tv/$id/season/$season?language=en-US", token)).getJSONArray("episodes")
+        return (0 until list.length()).mapNotNull {
+            val item = list.optJSONObject(it) ?: return@mapNotNull null
+            val n = item.optInt("episode_number")
+            if (n <= 0 || item.optInt("season_number", season) != season) return@mapNotNull null
+            Episode(season, n, item.optString("name", "").ifBlank { "Episode $n" },
+                item.optString("overview", ""), item.optString("still_path", "").takeIf { path ->
+                    path.matches(Regex("/[a-zA-Z0-9_-]+[.](jpg|png|webp)"))
+                }, item.optInt("runtime"), item.optString("air_date", ""))
+        }.distinctBy { it.number }.sortedBy { it.number }
+    }
+
+    fun neighbors(id: Int, current: Episode): Pair<Episode?, Episode?> {
+        val list = episodes(id, current.season)
+        val seasons by lazy { seasons(id).filter { it.number > 0 } }
+        fun adjacent(forward: Boolean): Episode? {
+            val nearby = if (forward) list.firstOrNull { it.number > current.number }
+                else list.lastOrNull { it.number < current.number }
+            if (nearby != null || current.season == 0) return nearby
+            return runCatching {
+                if (forward) seasons.firstOrNull { it.number > current.season }
+                    ?.let { episodes(id, it.number).firstOrNull() }
+                else seasons.lastOrNull { it.number < current.season }
+                    ?.let { episodes(id, it.number).lastOrNull() }
+            }.getOrNull()
+        }
+        return adjacent(false)?.takeUnless { it.upcoming } to adjacent(true)?.takeUnless { it.upcoming }
     }
 }
 

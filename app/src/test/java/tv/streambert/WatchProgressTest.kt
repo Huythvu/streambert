@@ -71,6 +71,15 @@ class WatchProgressTest {
         assertEquals(2, t.position)
     }
 
+    @Test fun saveSeekWhilePausedOnConfirmedTimeline() {
+        val tracker = PlaybackTracker(0)
+        tracker.tick(sample(1))
+        tracker.tick(sample(2))
+        assertEquals(SAVE, tracker.tick(sample(60).copy(paused = true)))
+        assertEquals(60, tracker.position)
+        assertEquals(WAIT, tracker.tick(sample(60).copy(paused = true)))
+    }
+
     @Test fun seekBackAndFinish() {
         val t = PlaybackTracker(200)
         t.tick(sample(200))

@@ -12,8 +12,14 @@ if (!/^[a-f0-9]{64}$/.test(keyText)) {
 }
 send.onclick = async () => {
   if (send.disabled) return;
-  const token = input.value.trim().replace(/^Bearer\s+/i, "").trim();
-  if (!/^[a-zA-Z0-9._~+/=-]{20,4096}$/.test(token) || /^[a-f0-9]{32}$/i.test(token)) {
+  const isFile = input.type === "file";
+  const file = isFile && input.files[0];
+  if (isFile && (!file || !file.size || file.size > 2000000 || !/\.(srt|vtt)$/i.test(file.name))) {
+    error.textContent = "Select an SRT or WebVTT file up to 2 MB.";
+    return;
+  }
+  const token = isFile ? "" : input.value.trim().replace(/^Bearer\s+/i, "").trim();
+  if (!isFile && (!/^[a-zA-Z0-9._~+/=-]{20,4096}$/.test(token) || /^[a-f0-9]{32}$/i.test(token))) {
     error.textContent = "Copy the long API Read Access Token, not the short API key.";
     return;
   }
@@ -26,7 +32,9 @@ send.onclick = async () => {
     const key = Uint8Array.from(keyText.match(/../g), hex => parseInt(hex,16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,"0");
-    const plain = new TextEncoder().encode(code + ":" + token);
+    const text = isFile ? await file.text() : token;
+    if (isFile && !text.includes("-->")) throw new Error("format");
+    const plain = new TextEncoder().encode(code + ":" + text);
     const sealed = gcm(key, iv).encrypt(plain);
     plain.fill(0);
     key.fill(0);
@@ -42,8 +50,9 @@ send.onclick = async () => {
     element("entry").hidden = true;
     element("code").textContent = code.slice(0,3) + " " + code.slice(3);
     element("sent").hidden = false;
-  } catch {
-    error.textContent = "Check your TV. If no code appears, check Wi-Fi and scan a fresh QR code.";
+  } catch (e) {
+    error.textContent = e.message === "format" ? "Choose an SRT or WebVTT subtitle file." :
+      "Check your TV. If no code appears, check Wi-Fi and scan a fresh QR code.";
     send.disabled = false;
     send.textContent = "Try again";
   } finally { clearTimeout(timeout); }

@@ -18,15 +18,25 @@ On Windows run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. On macOS
 
 Install the debug APK on Android TV 8.0 or later with `adb install -r app/build/outputs/apk/debug/app-debug.apk` on a connected test device. Launch Streambert from the TV launcher.
 
-## Play a movie in 0.4
+## Movies and series in 0.5
 
 Version 0.3.1 fixes a collapsed WebView viewport. For playback regression checks, inspect the emulator window directly. Verify a visible scene, pause and seek ten seconds, and check that the picture changes. The decoder clock can advance even when video height is zero. Protected Android screenshots alone cannot confirm a black screen.
 
-Select a TMDB movie and choose **Play**. **Source** sets a persistent preference for all movies. In Auto, Streambert tries Vidrift, Vidnest and Aether once each. If a provider fails or stops advancing for 25 active polls, the next provider attempts to resume at the last confirmed position. A paused movie does not time out. Manual selection pins a single source. Press Up to choose a source during playback and continue immediately. Press OK to toggle pause, Left or Right to seek 10 seconds, and Back to return to the movie.
+Open **TV shows** for trending series or use Search for movies and shows. Select a season, choose an episode and press Play. The watchlist saves a series once. Episode progress stays separate for each season and episode. Next episode opens the next available entry, including across seasons. At the end of playback Streambert opens the following episode’s details when available.
 
-On the Trending screen, **Continue Watching** shows unfinished movies in most-recent order. Progress is local to this TV and shared by anyone using the app. It is saved about every five seconds and on exit. The row omits the first five seconds and titles at or past 95% of their runtime. Open details to **Resume**, **Start over** or **Remove from Continue Watching**. Direct links and the offline demo stay separate.
+**Web player controls**
 
-Web players receive the numeric TMDB movie ID and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Resume depends on a visible video element with a finite duration and support for seeking.
+- Press OK to play or pause. Left and Right skip ten seconds without showing Streambert controls.
+- Press Up to focus the timeline. Left and Right preview a new time. Hold to move faster, press OK to confirm or Back to cancel.
+- Press OK to pause and reveal the center controls. On a series, use Left and Right from Play to choose the previous or next episode.
+- Press Down during playback for 30-second skips, speed, CC and Settings. Source is inside Settings. Press Back again with controls closed to exit playback.
+- Choose CC for embedded subtitle tracks, Off or a UTF-8 SRT/WebVTT file. Use Send from phone on trusted home Wi-Fi or the TV file picker if installed. Local files stay in memory during the current video. Adjust their timing and size in Settings.
+
+In Auto, Streambert tries Vidrift, Vidnest and Aether once each. If a provider fails or stops advancing for 25 active polls, the next provider attempts to resume at the last confirmed position. A paused movie does not time out. Manual selection pins a single source for movies and shows.
+
+On the Trending screen, **Continue Watching** shows unfinished movies and the most recently viewed unfinished episode of each show. Progress is local to this TV and shared by anyone using the app. It is saved about every five seconds and on exit. The row omits the first five seconds and titles at or past 95% of their runtime. Open details to **Resume**, **Start over** or **Remove from Continue Watching**. Direct links and the offline demo stay separate.
+
+Web players receive the numeric TMDB ID and, for series, the season and episode numbers and make their own network requests. They never receive the app's TMDB credential. Only play media you have permission to access. Availability, ads, video quality, captions and regional restrictions depend on the provider. The app blocks new windows and restricts top-level navigation to the selected movie or episode. It does not duplicate Electron's ad filters or request interception. Players that hide video in nested frames may be inaccessible to remote controls or time out. Resume depends on a visible video element with a finite duration and support for seeking.
 
 **Source → Open direct link in Media3** still plays your own HTTPS MP4 or HLS link. Streambert doesn't save this URL. A provider page is HTML, so it uses Android System WebView instead of Media3.
 
@@ -43,7 +53,7 @@ Use your trusted home network. The TV can be wired or on Wi-Fi. Both devices mus
 1. Choose **Get a TMDB token** and scan the settings QR on a phone or open [TMDB API settings](https://www.themoviedb.org/settings/api). Sign in and copy the **API Read Access Token**. The shorter API key and a TMDB password will not work. The QR contains only the settings URL.
 2. Select **Enter token**. Use the keyboard of a [paired Google TV remote](https://support.google.com/chromecast/answer/11221499) to paste if supported. A hardware keyboard or the on-screen keyboard also works. Confirm with **Connect**. Avoid sharing the credential in chats or screenshots.
 3. Streambert tests the token against weekly trending movies. If the connection drops, retry in the same dialog. The app encrypts the validated token with an Android Keystore key. Open the gear to replace or forget it. A failed replacement leaves the previous token intact.
-4. Browse Trending, Popular and Top rated or select the magnifying glass to search. Each view loads one page of English-language results. Select a poster for details and save it to the local heart tab. Saved movies remain on this TV when you change tokens. TMDB provides metadata and images only.
+4. Browse Trending, Popular and Top rated or select the magnifying glass to search. Each view loads one page of English-language results. Select a poster for details and save it to the local heart tab. Saved movies and series remain on this TV when you change tokens. TMDB provides metadata and images only.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
@@ -57,4 +67,4 @@ Choose **Offline preview** from initial setup. Press Back from the preview home 
 4. Choose Open stream on Home. Use a direct HTTPS MP4 or HLS link you have permission to play. Test play, pause, seek and Back with the Media3 controls. The app does not persist the URL or track progress for external links.
 5. Check retry behavior with an unavailable address. Press Home during playback and confirm audio stops.
 
-The demo catalog works offline and stays separate from live movie playback. Series are pending. The app does not require the Electron process.
+The demo catalog works offline and stays separate from live movie playback. The app does not require the Electron process.

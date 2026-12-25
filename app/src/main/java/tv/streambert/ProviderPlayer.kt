@@ -26,7 +26,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 
 @Composable
 fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
@@ -36,7 +41,7 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize().background(Color(0xff101218)).verticalScroll(rememberScrollState())
         .padding(32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label("Movie source", 26)
+        Label("Playback source", 26)
         Label("Auto switches sources if playback fails or stalls. A manual choice stays selected for other movies.", 15, false)
         (listOf(null) + MovieProvider.entries).forEach { source ->
             val current = selected == source
@@ -50,7 +55,7 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
 
 @Composable
 fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history: WatchHistory,
-                   onSwitch: () -> Unit, onExit: () -> Unit) {
+                   previous: (() -> Unit)?, next: (() -> Unit)?, ended: () -> Unit, onSwitch: () -> Unit, onExit: () -> Unit) {
     var checkpoint by remember { mutableIntStateOf(startAt) }
     val order = MovieProvider.order(preferred)
     var attempt by remember { mutableIntStateOf(0) }
@@ -79,9 +84,10 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
                 history.save(movie, tracker.position, tracker.duration)
         }
         BackHandler { save(); onExit() }
-        Embed(movie.id, provider, tracker, current > 0, ::save, {
-            history.remove(movie.id)
-            onExit()
+        Embed(movie, provider, tracker, previous?.let { back -> { save(); back() } },
+            next?.let { advance -> { save(); advance() } }, ::save, {
+            history.remove(movie)
+            ended()
         }, { save(); onSwitch() }) { reason ->
             if (attempt == current && retry == run && failure == null) {
                 save()
@@ -120,7 +126,8 @@ private fun WebView.control(command: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, switching: Boolean,
+private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker,
+                  previous: (() -> Unit)?, next: (() -> Unit)?,
                   save: () -> Unit, completed: () -> Unit,
                   switch: () -> Unit, fail: (String) -> Unit) {
     val context = LocalContext.current
@@ -129,9 +136,36 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
     var status by remember { mutableStateOf("Connecting") }
     var started by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf("") }
-    var feedbackKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(feedbackKey) { delay(2200); feedback = "" }
+    val finish by rememberUpdatedState(completed)
+    var selected by remember { mutableStateOf<Tool?>(null) }
+    var menu by remember { mutableStateOf<Tool?>(null) }
+    var cursor by remember { mutableIntStateOf(0) }
+    var preview by remember { mutableStateOf<Int?>(null) }
+    var position by remember { mutableIntStateOf(tracker.target) }
+    var duration by remember { mutableIntStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    var speed by remember { mutableDoubleStateOf(1.0) }
+    var touch by remember { mutableIntStateOf(0) }
+    val speeds = remember { listOf(0.75, 1.0, 1.25, 1.5, 2.0) }
+    var tracks by remember { mutableStateOf(emptyList<CaptionTrack>()) }
+    var file by remember { mutableStateOf<SubtitleFile?>(null) }
+    var useFile by remember { mutableStateOf(false) }
+    val preferences = remember { context.getSharedPreferences("player_settings", 0) }
+    var preference by remember { mutableStateOf(preferences.getString("captions", null)) }
+    var phone by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
+    var offset by remember { mutableIntStateOf(0) }
+    var size by remember { mutableIntStateOf(preferences.getInt("size", 23)) }
+    var line by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun closePanel() { selected = null; menu = null; preview = null }
+    BackHandler(enabled = selected != null) {
+        if (menu != null) { menu = null; touch++ } else closePanel()
+    }
+    LaunchedEffect(selected, menu, paused, touch) {
+        if (selected != null && menu == null && !paused && preview == null) { delay(4000); closePanel() }
+    }
     val failure by rememberUpdatedState(fail)
     val browser = remember {
         runCatching { WebView(context) }.getOrNull()
@@ -139,6 +173,144 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
     if (browser == null) {
         LaunchedEffect(Unit) { failure("Android System WebView is unavailable.") }
         return
+    }
+    LaunchedEffect(started, preference, useFile) {
+        if (!started || useFile) return@LaunchedEffect
+        repeat(6) {
+            if (menu == Tool.CC) return@LaunchedEffect
+            val raw = withTimeoutOrNull(1200L) {
+                suspendCancellableCoroutine<String?> { cont ->
+                    browser.evaluateJavascript(captionScript()) { cont.resumeWith(Result.success(it)) }
+                }
+            }
+            val found = parseTracks(raw)
+            if (!live || menu == Tool.CC) return@LaunchedEffect
+            if (found.isNotEmpty()) {
+                tracks = found
+                val choice = if (preference == "off") -1 else found.firstOrNull { it.preference == preference }?.index
+                if (choice != null && found.firstOrNull { it.active }?.index != choice) {
+                    browser.evaluateJavascript(captionScript(choice)) {
+                        if (live && !useFile && menu != Tool.CC) tracks = parseTracks(it)
+                    }
+                }
+                if (choice != null || preference == null) return@LaunchedEffect
+            }
+            delay(1800)
+        }
+    }
+    fun importFile(load: () -> SubtitleFile) {
+        if (reading) return
+        reading = true
+        scope.launch {
+            try {
+                file = withContext(Dispatchers.IO) { load() }
+                if (live) {
+                    browser.evaluateJavascript(captionScript(-1), null)
+                    offset = 0
+                    useFile = true
+                    tracks = tracks.map { it.copy(active = false) }
+                    closePanel()
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notice = "Choose a UTF-8 SRT or WebVTT file under 2 MB."
+            } finally { reading = false; phone = false }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importFile { SubtitleFile.read(context.contentResolver, uri) }
+    }
+    if (phone) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { if (!reading) phone = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            PhonePairing(rememberUpdatedState(reading).value, "", false, { data ->
+                importFile { SubtitleFile.parse(data) }
+            }, subtitles = true) { phone = false }
+        }
+    }
+    LaunchedEffect(file, useFile, active) {
+        line = ""
+        val subtitles = file ?: return@LaunchedEffect
+        if (!useFile || !active) return@LaunchedEffect
+        while (true) {
+            browser.evaluateJavascript("Math.floor(document.querySelector('video').currentTime*1000)") {
+                if (live && useFile && file === subtitles) line = it?.toLongOrNull()?.let { ms -> subtitles.at(ms-offset) }.orEmpty()
+            }
+            delay(180)
+        }
+    }
+    fun openMenu(item: Tool) {
+        notice = ""
+        preview = null
+        menu = item
+        cursor = if (item == Tool.SPEED) speeds.indexOf(speed).coerceAtLeast(0) else 0
+        if (item == Tool.CC) {
+            browser.evaluateJavascript(captionScript()) {
+                if (live && menu == Tool.CC) {
+                    tracks = parseTracks(it)
+                    cursor = if (useFile) tracks.size + 1 else tracks.indexOfFirst { it.active } + 1
+                    if (tracks.isEmpty()) notice = "No subtitle tracks from this player."
+                }
+            }
+        }
+    }
+    val options = when (menu) {
+        Tool.SPEED -> speeds.map { "${it}×" }
+        Tool.SETTINGS -> listOf("Subtitles", "Playback speed", "Source   ·   " + provider.label) +
+            if (useFile) listOf("Subtitle size   $size", "Earlier   −0.5 s", "Later   +0.5 s", "Reset timing") else emptyList()
+        Tool.CC -> listOf("Off") + tracks.map { it.title } +
+            listOfNotNull("Local subtitles".takeIf { file != null }, "Send from phone", "Open file on TV")
+        else -> emptyList()
+    }
+    fun chooseOption() {
+        when (menu) {
+            Tool.SETTINGS -> when (cursor) {
+                0 -> openMenu(Tool.CC)
+                1 -> openMenu(Tool.SPEED)
+                2 -> switch()
+                3 -> {
+                    size = when (size) { 23 -> 28; 28 -> 33; 33 -> 18; else -> 23 }
+                    preferences.edit().putInt("size", size).apply()
+                }
+                4 -> offset = (offset - 500).coerceAtLeast(-30000)
+                5 -> offset = (offset + 500).coerceAtMost(30000)
+                6 -> offset = 0
+            }
+            Tool.SPEED -> {
+                speed = speeds[cursor]
+                browser.control("v.playbackRate=$speed")
+                closePanel()
+            }
+            Tool.CC -> if (cursor == options.lastIndex) {
+                try { picker.launch(arrayOf("*/*")) }
+                catch (_: android.content.ActivityNotFoundException) {
+                    notice = "This TV has no system file picker."
+                }
+            } else if (cursor == options.lastIndex - 1) {
+                browser.control("v.pause()")
+                phone = true
+            } else {
+                val local = cursor > tracks.size
+                val choice = tracks.getOrNull(cursor - 1)?.index ?: -1
+                browser.evaluateJavascript(captionScript(choice)) {
+                    if (live && menu == Tool.CC) {
+                        tracks = parseTracks(it)
+                        if (choice >= 0 && tracks.none { track -> track.index == choice && track.active }) {
+                            notice = "Could not activate this track. Try another language."
+                            cursor = 0
+                        } else {
+                            useFile = local
+                            if (!local) {
+                                preference = tracks.firstOrNull { track -> track.index == choice }?.preference ?: "off"
+                                preferences.edit().putString("captions", preference).apply()
+                            }
+                            closePanel()
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
     }
     DisposableEffect(browser) {
         onDispose {
@@ -175,6 +347,11 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
                 return@LaunchedEffect
             }
             val sample = FrameSample.parse(result)
+            if (sample != null && !sample.ended) {
+                position = sample.seconds.toInt()
+                if (sample.duration > 0) duration = sample.duration
+                paused = sample.paused
+            }
             when (tracker.tick(sample)) {
                 PlaybackTracker.Event.SEEK -> browser.control("v.currentTime=" + tracker.target)
                 PlaybackTracker.Event.SAVE -> {
@@ -183,7 +360,7 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
                         saved = tracker.position
                     }
                 }
-                PlaybackTracker.Event.END -> { completed(); return@LaunchedEffect }
+                PlaybackTracker.Event.END -> { finish(); return@LaunchedEffect }
                 PlaybackTracker.Event.TIMEOUT -> {
                     failure(when {
                         started -> "Playback stalled for 25 seconds."
@@ -193,10 +370,6 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
                     return@LaunchedEffect
                 }
                 PlaybackTracker.Event.WAIT -> Unit
-            }
-            if (!started && tracker.started) {
-                feedback = if (tracker.target > 0) "Resumed at " + clock(tracker.target) else "Playing"
-                feedbackKey++
             }
             started = tracker.started
             if (!started && tracker.idleSeconds % 3 == 1 && (sample?.paused == true || result == "\"ready\""))
@@ -210,37 +383,70 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
-        val code = it.nativeKeyEvent.keyCode
-        val command = when (code) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
-                "v.paused?v.play():v.pause()"
-            KeyEvent.KEYCODE_MEDIA_PLAY -> "v.play()"
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> "v.pause()"
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> "v.currentTime=Math.max(0,v.currentTime-10)"
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "v.currentTime+=10"
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU -> ""
-            else -> return@onPreviewKeyEvent false
+        val key = it.nativeKeyEvent
+        val code = key.keyCode
+        if (code == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+        val repeat = key.repeatCount
+        if (repeat > 0 && !(selected == Tool.TIME &&
+            code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) &&
+            !(menu != null && code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)))
+            return@onPreviewKeyEvent true
+        touch++
+        if (menu != null) {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> cursor = (cursor - 1).coerceAtLeast(0)
+                KeyEvent.KEYCODE_DPAD_DOWN -> cursor = (cursor + 1).coerceAtMost(options.lastIndex)
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> chooseOption()
+                KeyEvent.KEYCODE_DPAD_LEFT -> menu = null
+            }
+            return@onPreviewKeyEvent true
         }
-        if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) {
-            if (command.isEmpty()) switch() else {
-                browser.evaluateJavascript("""
-                    (function(){
-                        const v=document.querySelector('video');
-                        if(!v) return null;
-                        $command;
-                        return [v.paused,Math.floor(v.currentTime),Math.floor(v.duration)];
-                    })()
-                """.trimIndent()) { result ->
-                    if (live && result?.startsWith("[") == true) {
-                        val values = org.json.JSONArray(result)
-                        val action = if (values.optBoolean(0)) "Paused" else "Playing"
-                        val duration = values.optInt(2)
-                        feedback = action + "   " + clock(values.optInt(1)) +
-                            if (duration > 0) " / " + clock(duration) else ""
-                        feedbackKey++
-                    }
+        fun toggle() {
+            browser.control("v.paused?v.play():v.pause()")
+            paused = !paused
+            if (paused) selected = Tool.PLAY else closePanel()
+        }
+        fun skip(delta: Int) {
+            browser.control("v.currentTime=Math.max(0,Math.min(v.currentTime+($delta),v.duration||Infinity))")
+            position = (position + delta).coerceIn(0, duration.coerceAtLeast(0))
+        }
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                preview = null
+                selected = selected?.vertical(true) ?: Tool.TIME
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                preview = null
+                selected = selected?.vertical(false) ?: Tool.REWIND
+            }
+            KeyEvent.KEYCODE_MENU -> { selected = Tool.SETTINGS; openMenu(Tool.SETTINGS) }
+            KeyEvent.KEYCODE_CAPTIONS -> { selected = Tool.CC; openMenu(Tool.CC) }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                val forward = code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                when (val item = selected) {
+                    null -> skip(if (forward) 10 else -10)
+                    Tool.TIME -> if (duration > 0) preview = scrub(preview ?: position, duration, forward, repeat)
+                    else -> selected = item.horizontal(forward, previous != null, next != null)
                 }
             }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> toggle()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { browser.control("v.play()"); paused = false; closePanel() }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { browser.control("v.pause()"); paused = true; selected = Tool.PLAY }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when (val item = selected) {
+                null, Tool.PLAY -> toggle()
+                Tool.TIME -> {
+                    preview?.let { time -> browser.control("v.currentTime=$time"); position = time }
+                    closePanel()
+                }
+                Tool.REWIND -> skip(-30)
+                Tool.FORWARD -> skip(30)
+                Tool.PREVIOUS -> previous?.invoke()
+                Tool.NEXT -> next?.invoke()
+                Tool.SPEED, Tool.SETTINGS, Tool.CC -> openMenu(item)
+            }
+            else -> return@onPreviewKeyEvent false
         }
         true
     }) {
@@ -274,7 +480,7 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                         request.url.scheme != "https" || (request.isForMainFrame &&
-                            !provider.allowsNavigation(request.url.toString(), id))
+                            !provider.allowsNavigation(request.url.toString(), movie.id, movie.episode))
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                         if (live && request.isForMainFrame) failure("Could not reach the provider.")
@@ -287,17 +493,37 @@ private fun Embed(id: Int, provider: MovieProvider, tracker: PlaybackTracker, sw
                         return true
                     }
                 }
-                loadUrl(provider.movieUrl(id))
+                loadUrl(provider.playerUrl(movie.id, movie.episode))
                 post { if (live) requestFocus() }
             }
         })
-        if (!started || buffering || feedback.isNotEmpty()) {
-            Column(Modifier.align(Alignment.BottomStart).padding(24.dp)
-                .background(Color.Black.copy(.88f), RoundedCornerShape(10.dp)).padding(16.dp)) {
-                Label((if (switching && !started) "Trying next source   •   " else "") +
-                    provider.label + "   •   " + feedback.ifBlank { status }, 16)
-                Label("OK  Play or pause     ← →  Seek     ↑  Change source     Back  Exit", 13, false)
+        if (useFile && line.isNotBlank() && selected == null) {
+            Text(line, Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+                .widthIn(max = 780.dp).background(Color.Black.copy(.76f), RoundedCornerShape(5.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = size.sp, lineHeight = (size + 5).sp)
+        }
+        AnimatedVisibility(visible = selected != null && menu == null, enter = fadeIn(), exit = fadeOut()) {
+            Transport(movie, position, duration, paused, speed, selected ?: Tool.TIME, preview,
+                previous != null, next != null, useFile || tracks.any { it.active })
+        }
+        if (menu != null) {
+            val checked = when (menu) {
+                Tool.CC -> if (useFile) tracks.size + 1 else tracks.indexOfFirst { it.active } + 1
+                Tool.SPEED -> speeds.indexOf(speed)
+                else -> -1
             }
+            val title = when (menu) {
+                Tool.CC -> "Subtitles"
+                Tool.SPEED -> "Playback speed"
+                else -> "Settings"
+            }
+            key(title) { Options(title, options, cursor, checked,
+                if (menu == Tool.SETTINGS && useFile) "Subtitle delay   ${offset / 1000.0} s" else notice) }
+        } else if (selected == null && (!started || buffering)) {
+            Box(Modifier.align(Alignment.BottomStart).padding(32.dp)
+                .background(Color.Black.copy(.7f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp)) { Label(status, 14, false) }
         }
     }
 }

@@ -40,7 +40,7 @@ class TmdbTest {
         api.movies(Shelf.TOP)
         api.movies(Shelf.SEARCH, "Star & Sky?")
         assertEquals(listOf("trending/movie/week?language=en-US", "movie/popular?language=en-US",
-            "movie/top_rated?language=en-US", "search/movie?language=en-US&include_adult=false&query=Star+%26+Sky%3F"), calls)
+            "movie/top_rated?language=en-US", "search/multi?language=en-US&include_adult=false&query=Star+%26+Sky%3F"), calls)
     }
 
     @Test fun filmParsingAndWatchlistRoundTrip() {

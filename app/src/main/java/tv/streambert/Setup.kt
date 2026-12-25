@@ -61,7 +61,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
     Dialog(onDismissRequest = { if (!busy) dismiss() }, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
         Column(Modifier.background(Color(0xff17191f), RoundedCornerShape(16.dp)).padding(24.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Label(if (secret) "Connect TMDB" else "Search movies", 22)
+            Label(if (secret) "Connect TMDB" else "Search movies and TV shows", 22)
             if (secret) Label("Paste using your paired phone keyboard or type on the TV.", 14, false)
             AndroidView(factory = {
                 input.apply {
