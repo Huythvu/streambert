@@ -163,7 +163,6 @@ internal fun ScoreLabel(film: Film) {
 
 private val Rating.color get() = when (source) {
     RatingSource.IMDB -> Color(0xffffd477)
-    RatingSource.MAL -> Color(0xff9fbcff)
     RatingSource.ANILIST -> Color(0xff75ceff)
     RatingSource.TMDB -> Color(0xff74e5cc)
 }

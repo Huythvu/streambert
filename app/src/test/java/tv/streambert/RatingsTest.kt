@@ -14,7 +14,7 @@ class RatingsTest {
         """{"imdb_id":"tt0816692"}"""
     }
     private val match = """{"title":{"english":"Attack on Titan"},"format":"TV",
-        "startDate":{"year":2013},"idMal":16498,"averageScore":85}"""
+        "startDate":{"year":2013},"averageScore":85}"""
     private fun page(items: String) = JSONObject("""{"data":{"Page":{"media":[$items]}}}""")
 
     private fun resolve(film: Film, lookup: RatingLookup) = runBlocking {
@@ -43,18 +43,23 @@ class RatingsTest {
         }
     }
 
-    @Test fun malWinsOnlyWhenValidAndMatchesLinkedId() {
-        fun lookup(data: String?) = RatingLookup(api) { url, body ->
-            if (body != null) page(match) else {
-                assertEquals("https://api.jikan.moe/v4/anime/16498",url)
-                if (data == null) throw java.net.SocketTimeoutException()
-                JSONObject("""{"data":$data}""")
-            }
+    @Test fun animeUsesOnePublicLookupAndCachesIt() {
+        var calls = 0
+        val lookup = RatingLookup(api) { url, body ->
+            calls++
+            assertEquals("https://graphql.anilist.co", url)
+            assertEquals(anime.name, body!!.getJSONObject("variables").getString("name"))
+            page(match)
         }
-        assertEquals("MAL 8.56",resolve(anime,lookup("""{"mal_id":16498,"score":8.56}""")))
-        assertEquals("AniList 85%",resolve(anime,lookup(null)))
-        assertEquals("AniList 85%",resolve(anime,lookup("""{"mal_id":1,"score":9}""")))
-        assertEquals("AniList 85%",resolve(anime,lookup("""{"mal_id":16498,"score":11}""")))
+        assertEquals("AniList 85%", resolve(anime, lookup))
+        assertEquals(1, calls)
+    }
+
+    @Test fun missingOrUnavailableAnimeScoreKeepsTmdb() {
+        for (invalid in listOf("0","null","101")) {
+            assertEquals("TMDB 8.6", resolve(anime, RatingLookup(api) { _,_ -> page(match.replace("85",invalid)) }))
+        }
+        assertEquals("TMDB 8.6", resolve(anime, RatingLookup(api) { _,_ -> throw java.net.SocketTimeoutException() }))
     }
 
     @Test fun uncertainMatchesKeepTmdb() {

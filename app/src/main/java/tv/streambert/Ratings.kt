@@ -12,13 +12,12 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 internal enum class RatingSource(val label: String) {
-    IMDB("IMDb"), MAL("MAL"), ANILIST("AniList"), TMDB("TMDB")
+    IMDB("IMDb"), ANILIST("AniList"), TMDB("TMDB")
 }
 
 internal data class Rating(val source: RatingSource, val value: Double) {
     val label: String get() = source.label + " " + when (source) {
         RatingSource.ANILIST -> "${value.toInt()}%"
-        RatingSource.MAL -> "%.2f".format(Locale.US, value)
         else -> "%.1f".format(Locale.US, value)
     }
 }
@@ -68,16 +67,14 @@ internal class RatingLookup(private val api: Tmdb,
         return meta.optDouble("imdbRating").score(RatingSource.IMDB)
     }
 
-    data class AnimeMatch(val malId: Int?, val score: Rating?)
-
-    fun anime(film: Film): AnimeMatch? {
+    fun anime(film: Film): Rating? {
         val year = film.year.toIntOrNull() ?: return null
         val name = normalized(film.name).ifEmpty { return null }
         val query = """
             query(${'$'}name: String!) {
               Page(perPage: 8) {
                 media(search: ${'$'}name, type: ANIME, isAdult: false) {
-                  idMal averageScore format startDate { year } title { english romaji native }
+                  averageScore format startDate { year } title { english romaji native }
                 }
               }
             }
@@ -93,14 +90,7 @@ internal class RatingLookup(private val api: Tmdb,
             compatible && item.optJSONObject("startDate")?.optInt("year") == year &&
                 listOf("english","romaji","native").any { !titles.isNull(it) && normalized(titles.optString(it)) == name }
         } ?: return null
-        return AnimeMatch(match.optInt("idMal").takeIf { it > 0 },
-            match.optDouble("averageScore").score(RatingSource.ANILIST))
-    }
-
-    fun mal(id: Int): Rating? {
-        val data = request("https://api.jikan.moe/v4/anime/$id", null).getJSONObject("data")
-        if (data.optInt("mal_id") != id) return null
-        return data.optDouble("score").score(RatingSource.MAL)
+        return match.optDouble("averageScore").score(RatingSource.ANILIST)
     }
 }
 
@@ -111,7 +101,6 @@ internal class Ratings(private val lookup: RatingLookup, private val scope: Coro
     private val active = mutableSetOf<String>()
     private val slots = Semaphore(2)
     private var nextAnime = 0L
-    private var nextMal = 0L
 
     private fun store(key: String, rating: Rating?) {
         if (entries.size >= 256 && key !in entries) entries.remove(entries.minBy { it.value.expires }.key)
@@ -139,13 +128,7 @@ internal class Ratings(private val lookup: RatingLookup, private val scope: Coro
                     val start = maxOf(nextAnime, System.currentTimeMillis())
                     nextAnime = start + 2200
                     delay(start - System.currentTimeMillis())
-                    val match = fetch { lookup.anime(film) }
-                    store(key, match?.score)
-                    val id = match?.malId ?: return@withPermit
-                    val time = maxOf(nextMal, System.currentTimeMillis())
-                    nextMal = time + 1100
-                    delay(time - System.currentTimeMillis())
-                    fetch { lookup.mal(id) }?.let { store(key, it) }
+                    store(key, fetch { lookup.anime(film) })
                 }
             } finally {
                 active.remove(key)
