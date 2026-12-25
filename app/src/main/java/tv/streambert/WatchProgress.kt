@@ -25,14 +25,18 @@ data class WatchProgress(val film: Film, val position: Int, val duration: Int, v
     }
 }
 
-class WatchHistory(private val prefs: SharedPreferences, private val journal: SharedPreferences) {
-    fun entries(watchedOnly: Boolean = false): List<Film> = journal.all.values.mapNotNull { raw ->
+// Filter before grouping so an unfinished episode cannot hide the last completed one.
+internal fun historyTitles(records: Collection<*>, watchedOnly: Boolean): List<Film> =
+    records.mapNotNull { raw ->
         runCatching {
             val obj = JSONObject(raw as String)
             if (watchedOnly && !obj.optBoolean("watched")) return@runCatching null
             Film.read(obj)?.let { obj.getLong("when") to it }
         }.getOrNull()
-    }.sortedByDescending { it.first }.map { it.second }
+    }.sortedByDescending { it.first }.map { it.second }.distinctBy { it.catalogKey }
+
+class WatchHistory(private val prefs: SharedPreferences, private val journal: SharedPreferences) {
+    fun entries(watchedOnly: Boolean = false) = historyTitles(journal.all.values, watchedOnly)
 
     fun isWatched(film: Film) = runCatching {
         JSONObject(journal.getString(film.key, "{}")!!).optBoolean("watched")
@@ -57,8 +61,9 @@ class WatchHistory(private val prefs: SharedPreferences, private val journal: Sh
         .sortedByDescending { it.updated }
 
     fun save(film: Film, position: Int, duration: Int) {
-        if (duration !in 1..86400) return
-        if (position >= 5) record(film, position >= 0.95 * duration || isWatched(film), clearProgress = false)
+        // A brief restart or a provider still seeking must not erase a saved resume point.
+        if (duration !in 1..86400 || position < 5) return
+        record(film, position >= 0.95 * duration || isWatched(film), clearProgress = false)
         val edit = prefs.edit()
         if (WatchProgress.resumable(position, duration)) {
             edit.putString(film.key, WatchProgress(film, position, duration,

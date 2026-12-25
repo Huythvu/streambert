@@ -89,7 +89,8 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
     val pageId = nav.expanded?.name ?: nav.tab.name
     var inGrid by remember { mutableStateOf(false) }
     val selectedId = nav.selected[pageId]
-    val index = items.indexOfFirst { it.key == selectedId }.coerceAtLeast(0)
+    fun focusKey(item: CatalogItem) = (item as? CatalogItem.Title)?.film?.catalogKey ?: item.key
+    val index = items.indexOfFirst { focusKey(it) == selectedId }.coerceAtLeast(0)
     val selected = items.getOrNull(index)
     var genre by remember { mutableStateOf(false) }
     var restore by remember(pageId) { mutableStateOf(nav.returnTo != null || nav.expanded != null) }
@@ -186,8 +187,9 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                     }
                 }
                 if (items.isEmpty()) {
-                    if (feed?.error.isNullOrEmpty()) Copy(when {
-                        feed != null && (feed.loading || feed.next==1) -> "Loading…"
+                    if (feed != null && feed.error.isEmpty() && (feed.loading || feed.next==1)) {
+                        PosterSkeletons(cols)
+                    } else if (feed?.error.isNullOrEmpty()) Copy(when {
                         library -> when(nav.library) {
                             Shelf.SAVED -> "Add titles to your watchlist from their details page."
                             Shelf.FAVORITES -> "Your favorite movies and shows will appear here."
@@ -206,8 +208,8 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                         Poster(item,Modifier.fillMaxWidth().aspectRatio(.68f)
                             .then(if (i==index) Modifier.focusRequester(target) else Modifier),
                             progress[item.key],film != null && history.isWatched(film),focus={
-                                nav.selected[pageId]=item.key
-                            }) { nav.selected[pageId]=item.key; open(item) }
+                                nav.selected[pageId]=focusKey(item)
+                            }) { nav.selected[pageId]=focusKey(item); open(item) }
                     }
                 }
             }

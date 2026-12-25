@@ -69,11 +69,11 @@ internal fun LoadHome(api: Tmdb, home: HomeData, seeds: List<Film>, enabled: Set
 }
 
 @Composable
-internal fun HomeScreen(nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
+internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
                        recent: Map<String,WatchProgress>, history: WatchHistory, open: (Film) -> Unit) {
     val source = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
     val titles = rows[source].orEmpty()
-    val index = (nav.positions[source] ?: 0).coerceIn(0,titles.lastIndex.coerceAtLeast(0))
+    val index = nav.homeIndex(source,titles)
     val film = titles.getOrNull(index)
     val focus = remember { FocusRequester() }
     val scroll = rememberScrollState()
@@ -91,20 +91,28 @@ internal fun HomeScreen(nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Fi
             verticalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterVertically)) {
             if (film != null) {
                 Kicker(if (source == Shelf.CONTINUE) "Continue watching" else source!!.heading)
-                Copy(film.name,if (film.name.length > 27) 25 else 33,lines=2,weight=FontWeight.Black)
+                TitleMark(api,film,57,if (film.name.length > 27) 22 else 33)
                 Metadata(film)
                 Copy(film.episode?.overview?.ifBlank { film.summary } ?: film.summary,14,Color(0xffe0e1e6),if (film.name.length > 27) 2 else 3)
                 if (home.failure.isNotEmpty()) Chip("Retry trending movies") { home.refresh++ }
             } else if (home.failure.isNotEmpty()) {
                 Copy(home.failure,15,lines=2)
                 Chip("Try again") { home.refresh++ }
-            } else Copy("Loading your home…",17,Muted)
+            } else {
+                Skeleton(.36f,12)
+                Skeleton(.83f,43)
+                Skeleton(.55f,15)
+                Skeleton(.95f,14)
+            }
+        }
+        if (rows.isEmpty() && home.failure.isEmpty()) {
+            Box(Modifier.padding(horizontal=30.dp)) { PosterSkeletons(7) }
         }
         Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             rows.forEach { (row,items) ->
                 key(row) {
                     val wide = row == Shelf.CONTINUE
-                    val position = (nav.positions[row] ?: 0).coerceIn(0,items.lastIndex)
+                    val position = nav.homeIndex(row,items)
                     val state = rememberLazyListState(if (row == source) (position-2).coerceAtLeast(0) else 0)
                     Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
                         Copy(row.heading,18,weight=FontWeight.Bold)
@@ -122,6 +130,7 @@ internal fun HomeScreen(nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Fi
                                 recent[item.key], !item.series && history.isWatched(item), wide, focus={
                                     nav.homeSource = row
                                     nav.positions[row] = i
+                                    nav.homeKeys[row] = item.catalogKey
                                     if (row == rows.keys.first()) scope.launch { scroll.scrollTo(0) }
                                 }) { open(item) }
                         }

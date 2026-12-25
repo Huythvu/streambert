@@ -75,8 +75,7 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back), compact = true, click = close)
             Spacer(Modifier.height(47.dp))
-            Text(show.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 32.sp,
-                lineHeight = 35.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            TitleMark(api,show,64,28)
             val count = seasons.count { it.number > 0 }
             Label(listOf("TV series", show.year, when (count) {
                 0 -> ""

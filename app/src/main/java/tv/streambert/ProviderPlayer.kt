@@ -374,10 +374,11 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 return@LaunchedEffect
             }
             val sample = FrameSample.parse(result)
+            val event = tracker.tick(sample)
             if (sample != null && !sample.ended) {
                 // VIDEO_STATUS has removed the page controls. Wait for that DOM change
                 // to reach the renderer before exposing the new episode's WebView.
-                if (!videoReady && !waitingForFrame) {
+                if (!videoReady && !waitingForFrame && tracker.started) {
                     waitingForFrame = true
                     browser.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
                         override fun onComplete(requestId: Long) {
@@ -389,10 +390,10 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 if (sample.duration > 0) duration = sample.duration
                 paused = sample.paused
             }
-            when (tracker.tick(sample)) {
+            when (event) {
                 PlaybackTracker.Event.SEEK -> browser.control("v.currentTime=" + tracker.target)
                 PlaybackTracker.Event.SAVE -> {
-                    if (saved < 0 || kotlin.math.abs(tracker.position - saved) >= 5) {
+                    if (tracker.position >= 5 && (saved < 0 || kotlin.math.abs(tracker.position - saved) >= 5)) {
                         save()
                         saved = tracker.position
                     }

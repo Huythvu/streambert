@@ -115,6 +115,25 @@ private fun fetch(path: String, token: String): String {
 }
 
 class Tmdb(private val token: String, private val get: (String, String) -> String = ::fetch) {
+    private val logos = object : LinkedHashMap<String, String?>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>) = size > 100
+    }
+
+    internal fun logo(film: Film): String? {
+        val key = film.catalogKey
+        synchronized(logos) { if (key in logos) return logos[key] }
+        val kind = if (film.series) "tv" else "movie"
+        val images = JSONObject(get("$kind/${film.id}/images?include_image_language=en,null", token))
+            .getJSONArray("logos")
+        val path = (0 until images.length()).mapNotNull { images.optJSONObject(it) }
+            .filter { it.optString("file_path").matches(Regex("/[a-zA-Z0-9_-]+\\.png")) }
+            .sortedByDescending { it.optString("iso_639_1") == "en" }
+            .firstOrNull()?.getString("file_path")
+        val url = path?.let { "https://image.tmdb.org/t/p/w500$it" }
+        synchronized(logos) { logos[key] = url }
+        return url
+    }
+
     fun movies(shelf: Shelf, query: String = ""): List<Film> {
         require(shelf.path.isNotEmpty())
         val params = if (shelf == Shelf.SEARCH)

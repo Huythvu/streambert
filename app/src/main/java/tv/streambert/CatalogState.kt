@@ -71,6 +71,12 @@ internal class CatalogNav {
     var returnTo by mutableStateOf<String?>(null)
     var homeSource by mutableStateOf<Shelf?>(null)
     val positions = mutableStateMapOf<Shelf,Int>()
+    val homeKeys = mutableStateMapOf<Shelf,String>()
+    fun homeIndex(row: Shelf?, titles: List<Film>): Int {
+        val key = homeKeys[row]
+        val current = titles.indexOfFirst { it.catalogKey == key }
+        return if (current >= 0) current else (positions[row] ?: 0).coerceIn(0,titles.lastIndex.coerceAtLeast(0))
+    }
     val selected = mutableStateMapOf<String,String>()
     val source get() = expanded ?: when(tab) {
         Destination.HOME -> Shelf.WEEK

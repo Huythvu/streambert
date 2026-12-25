@@ -19,6 +19,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImagePainter
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import kotlinx.coroutines.*
 
 internal val Ink = Color(0xff090b10)
@@ -84,12 +89,65 @@ internal fun Masthead(nav: CatalogNav, anchor: FocusRequester, profile: () -> Un
 }
 
 @Composable
+internal fun Skeleton(fraction: Float, height: Int) {
+    Box(Modifier.fillMaxWidth(fraction).height(height.dp).background(SurfaceTone,RoundedCornerShape(7.dp)))
+}
+
+@Composable
+internal fun PosterSkeletons(columns: Int) {
+    Column(Modifier.padding(7.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+        repeat(2) {
+            Row(horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+                repeat(columns) {
+                    Box(Modifier.weight(1f).aspectRatio(.68f).background(SurfaceTone,RoundedCornerShape(8.dp)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TitleMark(api: Tmdb, film: Film, height: Int, size: Int) = key(film.catalogKey) {
+    var logo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(api) {
+        delay(300)
+        try {
+            logo = withContext(Dispatchers.IO) { api.logo(film) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(height.dp),contentAlignment=Alignment.CenterStart) {
+        val fallback: @Composable () -> Unit = { Copy(film.name,size,lines=2,weight=FontWeight.Black) }
+        if (logo == null) fallback()
+        else SubcomposeAsyncImage(logo,film.name,Modifier.widthIn(max=340.dp).fillMaxHeight(),
+            alignment=Alignment.CenterStart,contentScale=ContentScale.Fit,
+            loading={ fallback() },error={ fallback() })
+    }
+}
+
+@Composable
 internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf(film.image(true)) }
     LaunchedEffect(film.catalogKey) { delay(125); url = film.image(true) }
     Box(modifier.background(Ink)) {
-        AsyncImage(url,null,Modifier.fillMaxHeight().fillMaxWidth(.78f).align(Alignment.CenterEnd),
-            contentScale=ContentScale.Crop)
+        // Keep the previous image until Coil decodes the next one.
+        val context = LocalContext.current
+        val painter = rememberAsyncImagePainter(remember(url) {
+            coil.request.ImageRequest.Builder(context).data(url).size(1280,720).build()
+        })
+        var artwork by remember { mutableStateOf<androidx.compose.ui.graphics.painter.Painter?>(null) }
+        LaunchedEffect(painter.state) {
+            when (val state = painter.state) {
+                is AsyncImagePainter.State.Success -> artwork = state.painter
+                is AsyncImagePainter.State.Error -> artwork = null
+                else -> Unit
+            }
+        }
+        Crossfade(artwork,Modifier.fillMaxHeight().fillMaxWidth(.78f).align(Alignment.CenterEnd),
+            animationSpec=tween(300),label="Backdrop") { image ->
+            if (image != null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
             0f to Ink,.24f to Ink,.53f to Ink.copy(.72f),.84f to Ink.copy(.10f),1f to Ink.copy(.12f)))
             .background(Brush.verticalGradient(0f to Ink.copy(.80f),.24f to Color.Transparent,
@@ -129,8 +187,8 @@ internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgre
                 }
             } else if (film != null) {
                 val badge = when {
+                    film.episode != null -> (if (watched) "✓ " else "") + film.episode.code
                     watched -> "✓ Watched"
-                    film.episode != null -> film.episode.code
                     film.rating > 0 -> "★ %.1f".format(film.rating)
                     else -> ""
                 }

@@ -266,7 +266,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             Action("Back", Icons.AutoMirrored.Filled.ArrowBack, compact = true) { close() }
             Column(Modifier.fillMaxWidth(.65f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Kicker(if (episode != null) "Episode   /   " + episode.code else "Feature film")
-                Copy(movie.name,if (movie.name.length > 30) 29 else 39,lines=3,weight=FontWeight.Black)
+                TitleMark(api,movie,68,if (movie.name.length > 30) 26 else 34)
                 Metadata(movie)
                 episode?.let { Copy(it.title,19) }
                 Copy(episode?.overview?.ifBlank { movie.summary } ?: movie.summary,15,Color(0xffdedfe4),4)
@@ -301,7 +301,8 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 InfoAction(api, movie, ::openTitle)
                 Action("More like this", Icons.Default.Star) { recommendations(movie) }
             }
-            if (nav.source == Shelf.HISTORY) Action("Remove from history", Icons.Default.Delete) {
+            if (nav.source == Shelf.HISTORY) Action(if (episode == null) "Remove from history"
+                else "Remove this episode from history", Icons.Default.Delete) {
                 history.forget(movie)
                 libraryVersion++
                 recent = history.read()
@@ -324,13 +325,13 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         if (browsingHome && rows.isEmpty()) anchor.requestFocus()
     }
     val focusedRow = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
-    val hero = rows[focusedRow]?.let { it.getOrNull(nav.positions[focusedRow] ?: 0) ?: it.firstOrNull() }
+    val hero = rows[focusedRow]?.let { it.getOrNull(nav.homeIndex(focusedRow,it)) }
     Box(Modifier.fillMaxSize().background(Ink)) {
         if (browsingHome && hero != null) ArtBackdrop(hero,Modifier.fillMaxWidth().fillMaxHeight(.69f))
         Column(Modifier.fillMaxSize()) {
             Masthead(nav,anchor,profiles) { dialog = "settings" }
             if (browsingHome) {
-                HomeScreen(nav,home,rows,progressByKey,history) { detail = it }
+                HomeScreen(api,nav,home,rows,progressByKey,history) { detail = it }
             } else {
                 val items = if (feed != null) feed.items else {
                     val titles = local[source] ?: rows[source].orEmpty()
