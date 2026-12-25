@@ -153,7 +153,7 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
             }
             else -> {
                 val focus = remember { FocusRequester() }
-                val qr = remember { qrImage(settingsMatrix()) }
+                var showSettingsQr by remember { mutableStateOf(false) }
                 LaunchedEffect(busy, entering) { if (!busy && !entering) focus.requestFocus() }
                 BackHandler(enabled = busy || client != null) { if (!busy) { error = ""; setup = false } }
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xff151923), Color.Black))),
@@ -163,7 +163,7 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                             Label("Streambert", 20)
                             Label(if (client == null) "Connect TMDB" else "TMDB connected", 32)
-                            Label("Choose Pair with phone to send your token over home Wi-Fi, or enter it with a keyboard.", 16, false)
+                            Label("Select Pair with phone to show a temporary QR code. Use the same home Wi-Fi on both devices.", 16, false)
                             if (!entering && error.isNotEmpty()) Text(error, color = Color(0xffff9a99), fontSize = 15.sp)
                             if (busy) Label("Connecting…", 16) else {
                                 Action("Pair with phone", Icons.Default.Phone, Modifier.focusRequester(focus)) {
@@ -196,9 +196,15 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                             Label(CREDIT, 12, false)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(qr, "Open TMDB API settings", Modifier.size(202.dp), filterQuality = FilterQuality.None)
-                            Spacer(Modifier.height(12.dp))
-                            Label("TMDB settings only", 14)
+                            if (showSettingsQr) {
+                                val qr = remember { qrImage(settingsMatrix()) }
+                                Image(qr, "Open TMDB API settings", Modifier.size(202.dp), filterQuality = FilterQuality.None)
+                                Label("Opens TMDB settings only", 14)
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            Action(if (showSettingsQr) "Hide TMDB QR" else "Get a TMDB token", Icons.Default.Info) {
+                                showSettingsQr = !showSettingsQr
+                            }
                         }
                     }
                 }

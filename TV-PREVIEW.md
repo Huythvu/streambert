@@ -4,7 +4,7 @@
 
 Download the signed APK from [TV releases](https://github.com/Huythvu/streambert/releases). The signed edition starts at 0.3.3. The 0.1–0.3.2 debug previews require a one-time uninstall before switching signing keys. Uninstalling removes local data. Keep your TMDB token available and record any saved titles first.
 
-Open the gear, then **Updates**. The initial TMDB setup screen also has this button. Preview includes prereleases. Stable excludes them. Checks run on launch or resume at most once per six hours after a successful check. Manual checks ignore skipped versions. Android may require permission to install from Streambert. After granting permission, return and choose **Update now** again, then confirm in Android’s installer. Do not uninstall a signed release to update it.
+Open the gear, then **Updates**. The initial TMDB setup screen also has this button. Preview includes prereleases. Stable excludes them. Checks run on launch or resume at most once per six hours after a successful check. Manual checks ignore skipped versions. Android may require permission to install from Streambert. From 0.3.5, return after granting permission, choose **Download update**, then select **Install** after verification. Confirm **Update** in Android. If no prompt appears, press Back and try **Alternate installer**. On older signed releases, choose **Update now** again after granting permission. If the prompt never appears, install the signed APK manually over the existing app. Do not uninstall a signed release to update it.
 
 ## Publish a TV release
 
@@ -38,7 +38,7 @@ Use your trusted home network. The TV can be wired or on Wi-Fi. Both devices mus
 
 ### Keyboard alternative
 
-1. Scan the TV code on a phone or open [TMDB API settings](https://www.themoviedb.org/settings/api). Sign in and copy the **API Read Access Token**. The shorter API key and a TMDB password will not work. The QR contains only the settings URL.
+1. Choose **Get a TMDB token** and scan the settings QR on a phone or open [TMDB API settings](https://www.themoviedb.org/settings/api). Sign in and copy the **API Read Access Token**. The shorter API key and a TMDB password will not work. The QR contains only the settings URL.
 2. Select **Enter token**. Use the keyboard of a [paired Google TV remote](https://support.google.com/chromecast/answer/11221499) to paste if supported. A hardware keyboard or the on-screen keyboard also works. Confirm with **Connect**. Avoid sharing the credential in chats or screenshots.
 3. Streambert tests the token against weekly trending movies. If the connection drops, retry in the same dialog. The app encrypts the validated token with an Android Keystore key. Open the gear to replace or forget it. A failed replacement leaves the previous token intact.
 4. Browse Trending, Popular and Top rated or select the magnifying glass to search. Each view loads one page of English-language results. Select a poster for details and save it to the local heart tab. Saved movies remain on this TV when you change tokens. TMDB provides metadata and images only.
