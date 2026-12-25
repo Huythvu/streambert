@@ -121,6 +121,7 @@ private const val VIDEO_STATUS = """
  const height=Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0);
  if(width<2 || height<2 || style.visibility!=='visible' || Number(style.opacity)===0) return 'waiting';
  if(v.videoWidth>0 && (v.readyState>=2 || v.paused)){
+   $TV_VIDEO_CONTROLS
    const q=v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
    const frames=q ? q.totalVideoFrames-q.droppedVideoFrames : v.webkitDecodedFrameCount;
    return [v.currentTime,frames,
@@ -132,7 +133,7 @@ private const val VIDEO_STATUS = """
 
 // Controls operate on the provider's own video element. No JS-to-Android bridge.
 private fun WebView.control(command: String) {
-    evaluateJavascript("(function(){const v=document.querySelector('video');if(v){$command}})()", null)
+    evaluateJavascript("(function(){const v=document.querySelector('video');if(v){$TV_VIDEO_CONTROLS\n$command}})()", null)
 }
 
 @SuppressLint("SetJavaScriptEnabled")

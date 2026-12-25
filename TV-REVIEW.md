@@ -33,4 +33,6 @@ APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 
 
 APK 18 removes the temporary Paste buttons from APK 17. Test Ctrl+V or Shift+Insert with a keyboard. Pasting replaces the full token or inserts at the cursor in other fields. For phone pairing, use a physical TV on the same local network as the phone. The emulator’s virtual Wi-Fi address is normally unreachable from a physical phone.
 
+APK 19 suppresses embedded playback controls on the video page. For each available source, test both directions with the TV overlay hidden. The video should jump ten seconds with no extra controls. Check Up, pause and resume, seek confirmation, and CC. Verify that captions remain readable after a skip. Repeat with a series and change episodes to check the new player page.
+
 Keep the 1.0 preview local until approved for publication.
