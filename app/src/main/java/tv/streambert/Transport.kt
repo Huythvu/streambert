@@ -8,7 +8,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.tv.material3.Icon
 import androidx.compose.foundation.layout.*
@@ -33,20 +32,17 @@ internal fun scrub(position: Int, duration: Int, forward: Boolean, repeats: Int)
 }
 
 internal enum class Tool {
-    PREVIOUS, PLAY, NEXT, TIME, REWIND, FORWARD, SPEED, CC, SETTINGS;
+    SPEED, PREVIOUS, PLAY, NEXT, CC, SETTINGS, TIME;
 
-    fun vertical(up: Boolean) = when (this) {
-        PREVIOUS, PLAY, NEXT -> if (up) this else TIME
-        TIME -> if (up) PLAY else REWIND
-        else -> if (up) TIME else this
+    fun vertical(up: Boolean) = when {
+        up -> TIME
+        this == TIME -> PLAY
+        else -> this
     }
 
     fun horizontal(right: Boolean, previous: Boolean, next: Boolean): Tool {
-        val row = when (this) {
-            PREVIOUS, PLAY, NEXT -> listOfNotNull(PREVIOUS.takeIf { previous }, PLAY, NEXT.takeIf { next })
-            TIME -> return TIME
-            else -> listOf(REWIND, FORWARD, SPEED, CC, SETTINGS)
-        }
+        if (this == TIME) return TIME
+        val row = listOfNotNull(SPEED, PREVIOUS.takeIf { previous }, PLAY, NEXT.takeIf { next }, CC, SETTINGS)
         return row[(row.indexOf(this) + if (right) 1 else -1).coerceIn(0, row.lastIndex)]
     }
 }
@@ -79,21 +75,6 @@ private fun PlaySymbol(paused: Boolean, skip: Boolean = false, backward: Boolean
 }
 
 @Composable
-private fun SkipSymbol(forward: Boolean) {
-    Box(contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(29.dp).graphicsLayer { scaleX = if (forward) 1f else -1f }) {
-            val w = size.width
-            val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-            drawArc(Color.White,-44f,314f,false,Offset(w*.06f,w*.13f),Size(w*.88f,w*.85f),style=stroke)
-            drawPath(Path().apply {
-                moveTo(w*.39f,w*.015f); lineTo(w*.52f,w*.13f); lineTo(w*.39f,w*.25f)
-            }, Color.White, style=stroke)
-        }
-        Text("30", Modifier.offset(y = 2.dp), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-    }
-}
-
-@Composable
 internal fun Transport(movie: Film, position: Int, duration: Int, paused: Boolean, speed: Double,
                        selected: Tool, preview: Int?, previous: Boolean, next: Boolean, captions: Boolean) {
     val time = preview ?: position
@@ -103,18 +84,8 @@ internal fun Transport(movie: Film, position: Int, duration: Int, paused: Boolea
         else listOfNotNull(movie.year.takeIf { it.isNotBlank() }, duration.takeIf { it > 0 }?.let {
             (if (it >= 3600) "${it/3600}h " else "") + "${it/60%60}m"
         }).joinToString("  •  ")
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(.19f),
-        .39f to Color.Black.copy(.09f), .55f to Color.Black.copy(.24f), 1f to Color.Black.copy(.95f)))) {
-        Row(Modifier.align(Alignment.Center).offset(y = (-19).dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-            Box(Modifier.size(50.dp)) {
-                if (previous) Control(selected == Tool.PREVIOUS, "Previous episode", 50) { PlaySymbol(true,true,true) }
-            }
-            Control(selected == Tool.PLAY, if (paused) "Play" else "Pause", 66) { PlaySymbol(paused) }
-            Box(Modifier.size(50.dp)) {
-                if (next) Control(selected == Tool.NEXT, "Next episode", 50) { PlaySymbol(true,true) }
-            }
-        }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent,
+        .39f to Color.Transparent, .55f to Color.Black.copy(.24f), 1f to Color.Black.copy(.95f)))) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 44.dp).padding(bottom = 26.dp)) {
             Text(movie.name, color = Color.White, fontSize = 33.sp, lineHeight = 38.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -135,20 +106,30 @@ internal fun Transport(movie: Film, position: Int, duration: Int, paused: Boolea
                 Label(if (duration > 0) "−" + clock(duration-time) else "--:--", 15, false)
             }
             Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                Control(selected == Tool.REWIND, "Back 30 seconds") { SkipSymbol(false) }
-                Control(selected == Tool.FORWARD, "Forward 30 seconds") { SkipSymbol(true) }
-                Control(selected == Tool.SPEED, "Playback speed", 51) { Label("${speed}×", 15) }
-                Spacer(Modifier.weight(1f))
-                Control(selected == Tool.CC, "Subtitles") {
-                    Text("CC", Modifier.border(1.7.dp, Color.White, RoundedCornerShape(4.dp))
-                        .background(if (captions) Color.White else Color.Transparent, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (captions) Color.Black else Color.White)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterStart)) {
+                    Control(selected == Tool.SPEED, "Playback speed", 51) { Label("${speed}×", 15) }
                 }
-                Control(selected == Tool.SETTINGS, "Settings") {
-                    Icon(Icons.Default.Settings, null, Modifier.size(26.dp), tint = Color.White)
+                Row(Modifier,
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(50.dp)) {
+                        if (previous) Control(selected == Tool.PREVIOUS, "Previous episode", 50) { PlaySymbol(true,true,true) }
+                    }
+                    Control(selected == Tool.PLAY, if (paused) "Play" else "Pause", 52) { PlaySymbol(paused) }
+                    Box(Modifier.size(50.dp)) {
+                        if (next) Control(selected == Tool.NEXT, "Next episode", 50) { PlaySymbol(true,true) }
+                    }
+                }
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Control(selected == Tool.CC, "Subtitles") {
+                        Text("CC", Modifier.border(1.7.dp, Color.White, RoundedCornerShape(4.dp))
+                            .background(if (captions) Color.White else Color.Transparent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (captions) Color.Black else Color.White)
+                    }
+                    Control(selected == Tool.SETTINGS, "Settings") {
+                        Icon(Icons.Default.Settings, null, Modifier.size(26.dp), tint = Color.White)
+                    }
                 }
             }
         }

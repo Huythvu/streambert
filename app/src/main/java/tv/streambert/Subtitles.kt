@@ -97,3 +97,15 @@ internal class SubtitleFile private constructor(private val cues: List<Cue>) {
         }
     }
 }
+
+internal fun captionChoice(tracks: List<CaptionTrack>, preference: String?): Int? {
+    if (preference == null) return null
+    if (preference == "off") return -1
+    tracks.firstOrNull { it.preference == preference }?.let { return it.index }
+    val language = Locale.forLanguageTag(preference).language
+    if (language.isBlank()) return null
+    return tracks.firstOrNull {
+        Locale.forLanguageTag(it.language).language == language ||
+            it.title.equals(Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH), true)
+    }?.index
+}

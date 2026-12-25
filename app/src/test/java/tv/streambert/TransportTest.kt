@@ -5,15 +5,18 @@ import org.junit.Test
 
 class TransportTest {
     @Test fun contextualPlaybackButtons() {
-        assertEquals(Tool.PLAY, Tool.PLAY.horizontal(true,false,false))
-        assertEquals(Tool.PLAY, Tool.PLAY.horizontal(false,false,true))
+        assertEquals(Tool.CC, Tool.PLAY.horizontal(true,false,false))
+        assertEquals(Tool.SPEED, Tool.PLAY.horizontal(false,false,true))
         assertEquals(Tool.PREVIOUS, Tool.PLAY.horizontal(false,true,true))
         assertEquals(Tool.NEXT, Tool.PLAY.horizontal(true,true,true))
         assertEquals(Tool.PLAY, Tool.NEXT.horizontal(false,true,true))
-        assertEquals(Tool.TIME, Tool.PREVIOUS.vertical(false))
-        assertEquals(Tool.PLAY, Tool.TIME.vertical(true))
-        assertEquals(Tool.REWIND, Tool.TIME.vertical(false))
-        assertEquals(Tool.CC, Tool.SPEED.horizontal(true,false,false))
+        assertEquals(Tool.TIME, Tool.PREVIOUS.vertical(true))
+        assertEquals(Tool.TIME, Tool.TIME.vertical(true))
+        assertEquals(Tool.PLAY, Tool.TIME.vertical(false))
+        assertEquals(Tool.PLAY, Tool.SPEED.horizontal(true,false,false))
+        assertEquals(Tool.PREVIOUS, Tool.SPEED.horizontal(true,true,true))
+        assertEquals(Tool.CC, Tool.NEXT.horizontal(true,true,true))
+        assertEquals(Tool.PLAY, Tool.CC.horizontal(false,true,false))
         assertEquals(Tool.SETTINGS, Tool.CC.horizontal(true,true,true))
     }
 

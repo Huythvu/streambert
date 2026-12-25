@@ -58,6 +58,10 @@ enum class MovieProvider(val label: String, val host: String) {
 
     companion object {
         fun fromId(name: String?) = entries.firstOrNull { it.name == name }
-        fun order(preference: MovieProvider?) = if (preference == null) entries.toList() else listOf(preference)
+        fun order(preference: MovieProvider?, first: MovieProvider? = null): List<MovieProvider> = when {
+            preference != null -> listOf(preference)
+            first != null -> listOf(first) + (entries - first)
+            else -> entries.toList()
+        }
     }
 }

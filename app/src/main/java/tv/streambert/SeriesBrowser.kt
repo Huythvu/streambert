@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
 @Composable
 fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchProgress>,
                   saved: Boolean, toggleSaved: () -> Unit, favorite: Boolean, toggleFavorite: () -> Unit,
-                  related: () -> Unit, historyStore: WatchHistory, close: () -> Unit, open: (Episode) -> Unit) {
+                  related: () -> Unit, historyStore: WatchHistory, close: () -> Unit, openTitle: (Film) -> Unit, open: (Episode) -> Unit) {
     var seasons by remember { mutableStateOf(emptyList<Season>()) }
     var season by remember { mutableStateOf<Int?>(null) }
     var episodes by remember { mutableStateOf(emptyList<Episode>()) }
@@ -80,6 +80,7 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
                 overflow = TextOverflow.Ellipsis, color = Color.White.copy(.84f))
             Action(if (saved) "Saved" else "Watchlist", if (saved) Icons.Default.Check else Icons.Default.Add, click = toggleSaved)
             Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, click = toggleFavorite)
+            InfoAction(api, show, openTitle)
             Action("More like this", Icons.Default.Star, click = related)
         }
         Column(Modifier.weight(.61f), verticalArrangement = Arrangement.spacedBy(10.dp)) {

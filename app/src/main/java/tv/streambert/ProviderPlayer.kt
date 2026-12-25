@@ -57,7 +57,15 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
 fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history: WatchHistory,
                    previous: (() -> Unit)?, next: (() -> Unit)?, ended: () -> Unit, onSwitch: () -> Unit, onExit: () -> Unit) {
     var checkpoint by remember { mutableIntStateOf(startAt) }
-    val order = MovieProvider.order(preferred)
+    val context = LocalContext.current
+    val playback = remember { context.personal("playback") }
+    val successes = remember { context.personal("sources") }
+    val mode = remember { playback.getString("priority", "last") }
+    // Freeze the retry queue while playing, even when a new source succeeds.
+    val order = remember(movie.key, preferred) {
+        val first = if (mode == "last") successes.getString(movie.catalogKey, null) else mode
+        MovieProvider.order(preferred, MovieProvider.fromId(first))
+    }
     var attempt by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -80,6 +88,9 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
         val run = retry
         val tracker = remember { PlaybackTracker(checkpoint) }
         fun save() {
+            if (preferred == null && tracker.started && mode == "last" &&
+                successes.getString(movie.catalogKey, null) != provider.name)
+                successes.edit().putString(movie.catalogKey, provider.name).apply()
             if (tracker.duration > 0 && !tracker.ended)
                 history.save(movie, tracker.position, tracker.duration)
         }
@@ -187,7 +198,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             if (!live || menu == Tool.CC) return@LaunchedEffect
             if (found.isNotEmpty()) {
                 tracks = found
-                val choice = if (preference == "off") -1 else found.firstOrNull { it.preference == preference }?.index
+                val choice = captionChoice(found, preference)
                 if (choice != null && found.firstOrNull { it.active }?.index != choice) {
                     browser.evaluateJavascript(captionScript(choice)) {
                         if (live && !useFile && menu != Tool.CC) tracks = parseTracks(it)
@@ -244,6 +255,19 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         preview = null
         menu = item
         cursor = if (item == Tool.SPEED) speeds.indexOf(speed).coerceAtLeast(0) else 0
+        if (item == Tool.SETTINGS) {
+            browser.evaluateJavascript("""(function(){
+                const v=document.querySelector('video');
+                return v ? [v.videoWidth,v.videoHeight,v.readyState] : [];
+            })()""") { raw ->
+                if (live && menu == Tool.SETTINGS) {
+                    val stats = raw?.removeSurrounding("[", "]")?.split(',')?.mapNotNull { it.toIntOrNull() }
+                    if (stats?.size == 3 && stats[0] > 0) {
+                        notice = "${stats[0]} × ${stats[1]}   ·   " + if (stats[2] >= 3) "Ready" else "Buffering"
+                    }
+                }
+            }
+        }
         if (item == Tool.CC) {
             browser.evaluateJavascript(captionScript()) {
                 if (live && menu == Tool.CC) {
@@ -413,12 +437,12 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         }
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                preview = null
+                if (selected != Tool.TIME) preview = null
                 selected = selected?.vertical(true) ?: Tool.TIME
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 preview = null
-                selected = selected?.vertical(false) ?: Tool.REWIND
+                selected = selected?.vertical(false) ?: Tool.PLAY
             }
             KeyEvent.KEYCODE_MENU -> { selected = Tool.SETTINGS; openMenu(Tool.SETTINGS) }
             KeyEvent.KEYCODE_CAPTIONS -> { selected = Tool.CC; openMenu(Tool.CC) }
@@ -440,8 +464,6 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     preview?.let { time -> browser.control("v.currentTime=$time"); position = time }
                     closePanel()
                 }
-                Tool.REWIND -> skip(-30)
-                Tool.FORWARD -> skip(30)
                 Tool.PREVIOUS -> previous?.invoke()
                 Tool.NEXT -> next?.invoke()
                 Tool.SPEED, Tool.SETTINGS, Tool.CC -> openMenu(item)

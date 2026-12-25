@@ -25,7 +25,19 @@ internal fun ProfileMenu(close: () -> Unit, switch: (String) -> Unit) {
         store.edit().putString("active", id).apply()
         switch(id)
     }
-    if (mode > 0) {
+    if (mode == 3 && active != "main") {
+        Choices("Delete ${names[active]}?", listOf("Cancel", "Delete profile"), { mode = 0 },
+            note = "This removes this profile’s library, viewing history, searches and settings from this TV.") {
+            if (it == 1) {
+                listOf("tmdb_watchlist", "favorites", "searches", "playback", "movie_progress",
+                    "viewing_history", "player_settings", "sources").forEach { name ->
+                    context.deleteSharedPreferences(profileStore(name, active))
+                }
+                store.edit().remove("name.$active").putString("active", "main").apply()
+                switch("main")
+            } else mode = 0
+        }
+    } else if (mode > 0) {
         InputDialog(false, { mode = 0 }, profile = true) { name ->
             val id = if (mode == 1) UUID.randomUUID().toString() else active
             val label = name.take(20)
@@ -35,7 +47,7 @@ internal fun ProfileMenu(close: () -> Unit, switch: (String) -> Unit) {
         }
     } else {
         Choices("Profiles", ids.map { names[it].orEmpty() + if (it == active) "   ✓" else "" } +
-            listOf("Create profile", "Rename current profile"), close, ids.indexOf(active),
+            listOfNotNull("Create profile", "Rename current profile", "Delete current profile".takeIf { active != "main" }), close, ids.indexOf(active),
             "Each profile has its own library, search history and playback settings. All profiles use the TV’s TMDB connection.") {
             if (it < ids.size) activate(ids[it]) else mode = it-ids.size+1
         }

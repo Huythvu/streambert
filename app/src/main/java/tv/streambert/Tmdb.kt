@@ -157,6 +157,23 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
         } }.distinctBy { it.catalogKey }
     }
 
+    internal fun details(film: Film): TitleDetails {
+        val type = if (film.series) "tv" else "movie"
+        val path = "$type/${film.id}?language=en-US&append_to_response=credits,videos"
+        return TitleDetails.read(JSONObject(get(path, token)))
+    }
+
+    internal fun works(item: Credit): List<Film> {
+        require(item.id > 0)
+        val path = if (item.collection) "collection/${item.id}" else "person/${item.id}/combined_credits"
+        val list = JSONObject(get("$path?language=en-US", token))
+            .getJSONArray(if (item.collection) "parts" else "cast")
+        val results = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+        return (if (item.collection) results.sortedBy { it.optString("release_date", "9999") }
+                else results.sortedByDescending { it.optDouble("popularity", 0.0) })
+            .mapNotNull { Film.read(it) }.distinctBy { it.catalogKey }.take(100)
+    }
+
     fun seasons(id: Int): List<Season> {
         require(id > 0)
         val list = JSONObject(get("tv/$id?language=en-US", token)).getJSONArray("seasons")

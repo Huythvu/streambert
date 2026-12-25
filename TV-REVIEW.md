@@ -1,6 +1,6 @@
 # Streambert TV review
 
-The combined build is **0.8.0-preview** (APK 15). It includes the redesigned player from **0.5.0-preview** (APK 14). APK 13 was an earlier design. Neither new milestone has been published.
+The [public preview](https://github.com/Huythvu/streambert/releases/tag/tv-v0.8.0) is **0.8.0-preview** (APK 15). The checklist below covers this version. The local **1.0.0-preview** changes are listed separately at the end.
 
 ## Checked locally
 
@@ -18,4 +18,17 @@ The combined build is **0.8.0-preview** (APK 15). It includes the redesigned pla
 5. Test a series with several seasons. Check that previous and next match the actual episodes. Try Library → Play next episode near the end of a video. Check both Cancel and the full countdown.
 6. Try Browse filters, For you, More like this and recent searches with the live TMDB connection. Create another profile and confirm the Home profile’s library is unchanged.
 
-The physical TV, live provider behavior, a real phone upload and a GitHub update to this local build still need review.
+The physical TV, live provider behavior, a real phone upload and a GitHub update to 0.8.0 still need review.
+
+## Local 1.0 preview
+
+APK 16 passed 55 unit tests and installed over APK 15 on an isolated Android TV 16 emulator. A separate generated video and sample catalog were used to exercise the toolbar, hidden skips, CC, season transitions, cast browsing and Home focus restoration. Live streams, external trailer handling, profile deletion and real-device behavior still need testing.
+
+1. From hidden playback, press OK to pause or Down to focus play/pause. Speed sits on the left. Previous and next appear beside play/pause when available. CC and Settings sit on the right. Check hidden ten-second skips and use Up for the timeline. Back discards a pending seek.
+2. In Home, move down through movies, TV, your watchlist, top-rated movies and favorites. Empty personal rows are omitted. Return from details and check focus.
+3. Use Cast & info to browse a cast member’s other work, a movie collection or an official trailer in an external YouTube handler. Availability depends on TMDB.
+4. Open Settings from the top bar. Test autoplay, Auto priority, preferred captions, imported subtitle size and the shared startup profile prompt. The first entry opens TMDB setup and updates.
+5. In Auto, try another episode of the same series. Last working prioritizes the last source that played for this profile. A fixed manual source still overrides Auto. Check video dimensions in player settings.
+6. Create a disposable profile. Check deletion cancellation, then confirm removal and verify the original Home profile is preserved.
+
+Keep the 1.0 preview local until approved for publication.

@@ -1,0 +1,72 @@
+package tv.streambert
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ReviewTest {
+    @Test fun autoOrderRetainsAllFallbacks() {
+        for (first in MovieProvider.entries) {
+            val ordered = MovieProvider.order(null, first)
+            assertEquals(first, ordered.first())
+            assertEquals(MovieProvider.entries.size, ordered.size)
+            assertEquals(MovieProvider.entries.toSet(), ordered.toSet())
+            assertEquals(listOf(MovieProvider.VIDNEST), MovieProvider.order(MovieProvider.VIDNEST, first))
+        }
+    }
+
+    @Test fun captionDefaultsRespectRegionAndExplicitOff() {
+        val tracks = listOf(CaptionTrack(2, "English", false), CaptionTrack(3, "Svenska", false, "sv-SE"),
+            CaptionTrack(4, "Swedish", false, "sv"))
+        assertEquals(2, captionChoice(tracks, "en"))
+        assertEquals(3, captionChoice(tracks, "sv-se"))
+        assertEquals(4, captionChoice(tracks, "sv"))
+        assertEquals(3, captionChoice(tracks, "sv-fi"))
+        assertEquals(-1, captionChoice(tracks, "off"))
+        assertNull(captionChoice(tracks, null))
+        assertNull(captionChoice(tracks, "vi"))
+    }
+
+    @Test fun toolbarTraversesEveryAvailableControlBothWays() {
+        for (prev in listOf(false,true)) for (next in listOf(false,true)) {
+            val row = listOfNotNull(Tool.SPEED, Tool.PREVIOUS.takeIf { prev }, Tool.PLAY,
+                Tool.NEXT.takeIf { next }, Tool.CC, Tool.SETTINGS)
+            row.forEachIndexed { index, item ->
+                assertEquals(row.getOrNull(index+1) ?: item, item.horizontal(true,prev,next))
+                assertEquals(row.getOrNull(index-1) ?: item, item.horizontal(false,prev,next))
+                assertEquals(Tool.TIME, item.vertical(true))
+                assertEquals(item, item.vertical(false))
+            }
+        }
+    }
+
+    @Test fun detailsLimitTrailerLinksAndIgnoreMissingCredits() {
+        val raw = """{"runtime":115,"genres":[{"name":"Drama"}],"belongs_to_collection":{"id":7,"name":"Orbit"},
+            "credits":{"cast":[{"id":7,"name":"A"},{"id":7,"name":"A"},{"id":0,"name":"X"}]},
+            "videos":{"results":[{"key":"../bad-link","site":"YouTube","type":"Trailer","official":true},
+            {"key":"abcdefghijk","site":"YouTube","type":"Trailer","official":true}]}}"""
+        val info = TitleDetails.read(JSONObject(raw))
+        assertEquals("115 min   ·   Drama", info.info)
+        assertEquals(listOf(Credit(7,"Orbit",true), Credit(7,"A")), info.links)
+        assertEquals("abcdefghijk", info.trailer)
+        assertNull(TitleDetails.read(JSONObject(raw.replace("true","false"))).trailer)
+        assertTrue(TitleDetails.read(JSONObject()).links.isEmpty())
+    }
+
+    @Test fun worksFilterAdultsKeepBothTypesAndSortByPopularity() {
+        val api = Tmdb("test") { path, _ ->
+            assertTrue(path.startsWith("person/7/combined_credits?"))
+            """{"cast":[{"id":2,"title":"Film","media_type":"movie"},{"id":2,"title":"Film"},
+                {"id":5,"title":"Skip","adult":true},{"id":2,"name":"Series","media_type":"tv","popularity":4}]}"""
+        }
+        assertEquals(listOf("tv.2","2"), api.works(Credit(7,"A")).map { it.key })
+    }
+
+    @Test fun collectionInReleaseOrder() {
+        val api = Tmdb("test") { path, _ ->
+            assertTrue(path.startsWith("collection/1?"))
+            """{"parts":[{"id":3,"title":"B","release_date":"2025-01-01"},{"id":2,"title":"A","release_date":"2020-01-01"}]}"""
+        }
+        assertEquals(listOf(2,3), api.works(Credit(1,"Set",true)).map { it.id })
+    }
+}
