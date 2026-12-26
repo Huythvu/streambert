@@ -78,7 +78,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     val local = mapOf(Shelf.SAVED to watchlist, Shelf.FAVORITES to liked,
         Shelf.CONTINUE to recent.distinctBy { it.film.catalogKey }.map { it.film },
         Shelf.HISTORY to journal, Shelf.WATCHED to remember(libraryVersion) { history.entries(true) })
-    LoadHome(api,home,liked + journal + watchlist,enabled)
+    LoadHome(api,home,journal,liked,watchlist,enabled)
     val rows = homeShelves.filter { it in enabled }.associateWith {
         local[it] ?: home.rows[it].orEmpty()
     }.filterValues { it.isNotEmpty() }
@@ -123,7 +123,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     val browsingHome = nav.tab == Destination.HOME && nav.expanded == null
     val source = nav.source
     val request = when {
-        browsingHome || source.local || source == Shelf.FOR_YOU -> null
+        browsingHome || source.local || source.path.isEmpty() && source in homeShelves -> null
         source == Shelf.DISCOVER -> Listing(source,nav.filters)
         source == Shelf.SEARCH -> Listing(source,query=nav.query.trim(),kind=nav.kind)
         else -> Listing(source)
@@ -339,7 +339,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             } else {
                 val items = if (feed != null) feed.items else {
                     val titles = local[source] ?: rows[source].orEmpty()
-                    when (nav.sorting) {
+                    when (if (nav.expanded == null) nav.sorting else 0) {
                         1 -> titles.sortedBy { it.name.lowercase() }
                         2 -> titles.sortedByDescending { it.year }
                         else -> titles

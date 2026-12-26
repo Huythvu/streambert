@@ -49,8 +49,9 @@ internal class CatalogFeed {
 }
 
 internal val libraryTabs = listOf(Shelf.SAVED,Shelf.FAVORITES,Shelf.CONTINUE,Shelf.HISTORY,Shelf.WATCHED)
-internal val homeShelves = listOf(Shelf.CONTINUE,Shelf.WEEK,Shelf.SERIES,Shelf.FOR_YOU,
-    Shelf.NEW,Shelf.SAVED,Shelf.TOP,Shelf.FAVORITES)
+internal val homeShelves = listOf(Shelf.CONTINUE,Shelf.WEEK,Shelf.FOR_YOU,Shelf.HIT_MOVIES,Shelf.HIT_SERIES,
+    Shelf.HIGH_SCORE,Shelf.ANIME,Shelf.BECAUSE,Shelf.FRESH,Shelf.SAVED,Shelf.FAVORITES,
+    Shelf.SERIES,Shelf.NEW,Shelf.TOP)
 internal val Shelf.heading get() = when(this) {
     Shelf.WEEK -> "Trending movies"
     Shelf.SERIES -> "Trending TV shows"

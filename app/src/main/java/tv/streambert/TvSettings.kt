@@ -3,6 +3,11 @@ package tv.streambert
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 
+internal val subtitleLanguages = linkedMapOf("en" to "English", "sv" to "Swedish",
+    "vi" to "Vietnamese", "da" to "Danish", "no" to "Norwegian", "fi" to "Finnish", "de" to "German",
+    "es" to "Spanish", "fr" to "French", "it" to "Italian", "pt" to "Portuguese", "ja" to "Japanese",
+    "ko" to "Korean", "zh" to "Chinese")
+
 @Composable
 internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: () -> Unit, rows: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
@@ -16,10 +21,7 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
     var style by remember { mutableStateOf(CaptionStyle.read(captions)) }
     var page by remember { mutableIntStateOf(0) }
     var focus by remember { mutableIntStateOf(0) }
-    val languages = linkedMapOf(null to "Player default", "off" to "Off", "en" to "English", "sv" to "Swedish",
-        "vi" to "Vietnamese", "da" to "Danish", "no" to "Norwegian", "fi" to "Finnish", "de" to "German",
-        "es" to "Spanish", "fr" to "French", "it" to "Italian", "pt" to "Portuguese", "ja" to "Japanese",
-        "ko" to "Korean", "zh" to "Chinese")
+    val languages = linkedMapOf<String?,String>(null to "Player default", "off" to "Off") + subtitleLanguages
     val sources = mapOf("last" to "Last working") + MovieProvider.entries.associate { it.name to it.label }
     fun state(on: Boolean) = if (on) "On" else "Off"
     key(page) {

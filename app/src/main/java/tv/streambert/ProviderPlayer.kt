@@ -104,11 +104,15 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
                 history.save(movie, tracker.position, tracker.duration)
         }
         BackHandler { save(); onExit() }
-        Embed(movie, provider, tracker, session, current > 0, previous?.let { back -> { save(); back() } },
-            next?.let { advance -> { save(); advance() } }, ::save, {
-            history.record(movie, true)
-            ended()
-        }, { save(); onSwitch() }) { reason ->
+        Embed(movie, provider, tracker, session, current > 0, reload = {
+            save()
+            checkpoint = tracker.position
+            retry++
+        }, previous = previous?.let { back -> { save(); back() } },
+            next = next?.let { advance -> { save(); advance() } }, save = ::save, completed = {
+                history.record(movie, true)
+                ended()
+            }, switch = { save(); onSwitch() }) { reason ->
             if (attempt == current && retry == run && failure == null) {
                 save()
                 checkpoint = tracker.position
@@ -117,6 +121,15 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
         }
     }
 }
+
+// Restore the embedded video's own gain once per video, never Android's volume.
+internal const val RESTORE_AUDIO = """
+ try {
+   v.defaultMuted=false;
+   v.muted=false;
+   v.volume=1;
+ } catch (_) {}
+"""
 
 private const val VIDEO_STATUS = """
 (function(){
@@ -130,6 +143,10 @@ private const val VIDEO_STATUS = """
  const height=Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0);
  if(width<2 || height<2 || style.visibility!=='visible' || Number(style.opacity)===0) return 'waiting';
  if(v.videoWidth>0 && (v.readyState>=2 || v.paused)){
+   if(document.__streambertAudio !== v && !v.paused){
+     document.__streambertAudio=v;
+     if(v.muted || v.volume<0.05){ $RESTORE_AUDIO }
+   }
    $TV_VIDEO_CONTROLS
    const q=v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
    const frames=q ? q.totalVideoFrames-q.droppedVideoFrames : v.webkitDecodedFrameCount;
@@ -148,7 +165,7 @@ private fun WebView.control(command: String) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker,
-                  session: PlaybackSession, recovering: Boolean,
+                  session: PlaybackSession, recovering: Boolean, reload: () -> Unit,
                   previous: (() -> Unit)?, next: (() -> Unit)?,
                   save: () -> Unit, completed: () -> Unit,
                   switch: () -> Unit, fail: (String) -> Unit) {
@@ -171,6 +188,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var touch by remember { mutableIntStateOf(0) }
     val speeds = remember { listOf(0.75, 1.0, 1.25, 1.5, 2.0) }
     var tracks by remember { mutableStateOf(emptyList<CaptionTrack>()) }
+    var pendingTrack by remember { mutableStateOf<Job?>(null) }
     var file by session.file
     var useFile by session.useFile
     val preferences = remember { context.personal("player_settings") }
@@ -203,8 +221,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     LaunchedEffect(started, speed) {
         if (started) browser.control("v.playbackRate=$speed")
     }
-    LaunchedEffect(started, preference, useFile) {
-        if (!started) return@LaunchedEffect
+    LaunchedEffect(started, preference, useFile, menu == Tool.CC) {
+        if (!started || menu == Tool.CC) return@LaunchedEffect
         repeat(6) {
             if (menu == Tool.CC) return@LaunchedEffect
             val raw = withTimeoutOrNull(1200L) {
@@ -272,6 +290,10 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         notice = ""
         menu = item
         cursor = if (item == Tool.SPEED) speeds.indexOf(speed).coerceAtLeast(0) else 0
+        if (item == Tool.LANGUAGE) {
+            cursor = subtitleLanguages.keys.indexOf(preference).coerceAtLeast(0)
+            notice = "Restarts at your position. Available languages depend on this source."
+        }
         if (item == Tool.SETTINGS) {
             browser.evaluateJavascript("""(function(){
                 const v=document.querySelector('video');
@@ -289,8 +311,9 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             browser.evaluateJavascript(captionScript()) {
                 if (live && menu == Tool.CC) {
                     tracks = parseTracks(it)
-                    cursor = if (useFile) tracks.size + 1 else tracks.indexOfFirst { it.active } + 1
-                    if (tracks.isEmpty()) notice = "No subtitle tracks from this player."
+                    cursor = if (useFile) tracks.size + (if (provider == MovieProvider.VIDRIFT) 2 else 1)
+                        else tracks.indexOfFirst { it.active } + 1
+                    if (tracks.isEmpty()) notice = "No selectable tracks. Captions embedded in the picture cannot be turned off."
                 }
             }
         }
@@ -298,9 +321,12 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     val options = when (menu) {
         Tool.SPEED -> speeds.map { "${it}×" }
         Tool.SETTINGS -> listOf("Subtitles", "Playback speed", "Source   ·   " + provider.label,
-            "Subtitle size   ${style.size}", "Color   ${style.ink.label}", "Background   ${style.box.label}") +
+            "Subtitle size   ${style.size}", "Color   ${style.ink.label}", "Background   ${style.box.label}",
+            "Restore player sound") +
             if (useFile) listOf("Earlier   −0.5 s", "Later   +0.5 s", "Reset timing") else emptyList()
+        Tool.LANGUAGE -> subtitleLanguages.values.toList()
         Tool.CC -> listOf("Off") + tracks.map { it.title } +
+            listOfNotNull("Request language…".takeIf { provider == MovieProvider.VIDRIFT }) +
             listOfNotNull("Local subtitles".takeIf { file != null }, "Send from phone", "Open file on TV")
         else -> emptyList()
     }
@@ -318,15 +344,32 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     }
                     style.save(preferences)
                 }
-                6 -> offset = (offset - 500).coerceAtLeast(-30000)
-                7 -> offset = (offset + 500).coerceAtMost(30000)
-                8 -> offset = 0
+                6 -> browser.evaluateJavascript("""(function(){
+                    const v=document.querySelector('video'); if(!v) return false;
+                    $RESTORE_AUDIO
+                    return !v.muted && v.volume>0;
+                })()""") {
+                    if (live && menu == Tool.SETTINGS) notice = if (it == "true")
+                        "Player unmuted. Check TV sound or try another source if still silent."
+                        else "No audio control available. Try another source."
+                }
+                7 -> offset = (offset - 500).coerceAtLeast(-30000)
+                8 -> offset = (offset + 500).coerceAtMost(30000)
+                9 -> offset = 0
+            }
+            Tool.LANGUAGE -> {
+                preference = subtitleLanguages.keys.elementAt(cursor)
+                preferences.edit().putString("captions", preference).apply()
+                useFile = false
+                reload()
             }
             Tool.SPEED -> {
                 speed = speeds[cursor]
                 closePanel()
             }
-            Tool.CC -> if (cursor == options.lastIndex) {
+            Tool.CC -> if (provider == MovieProvider.VIDRIFT && cursor == tracks.size + 1) {
+                openMenu(Tool.LANGUAGE)
+            } else if (cursor == options.lastIndex) {
                 try { picker.launch(arrayOf("*/*")) }
                 catch (_: android.content.ActivityNotFoundException) {
                     notice = "This TV has no system file picker."
@@ -337,10 +380,20 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             } else {
                 val local = cursor > tracks.size
                 val choice = tracks.getOrNull(cursor - 1)?.index ?: -1
-                browser.evaluateJavascript(captionScript(choice)) {
+                pendingTrack?.cancel()
+                pendingTrack = scope.launch {
+                    browser.evaluateJavascript(captionScript(choice),null)
+                    // Provider panels can rerender asynchronously after the click.
+                    delay(350)
+                    val result = withTimeoutOrNull(1500L) {
+                        suspendCancellableCoroutine<String?> { cont ->
+                            browser.evaluateJavascript(captionScript()) { cont.resumeWith(Result.success(it)) }
+                        }
+                    }
                     if (live && menu == Tool.CC) {
-                        tracks = parseTracks(it)
-                        if (choice >= 0 && tracks.none { track -> track.index == choice && track.active }) {
+                        tracks = parseTracks(result)
+                        if (choice >= 0 && tracks.none { track -> track.index == choice && track.active } ||
+                            choice < 0 && tracks.any { track -> track.active }) {
                             notice = "Could not activate this track. Try another language."
                             cursor = 0
                         } else {
@@ -444,7 +497,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
         val key = it.nativeKeyEvent
         val code = key.keyCode
-        if (code == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_VOLUME_UP ||
+            code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return@onPreviewKeyEvent false
         if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
         val repeat = key.repeatCount
         if (repeat > 0 && !(selected == Tool.TIME &&
@@ -501,7 +555,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 Tool.TIME -> closePanel()
                 Tool.PREVIOUS -> previous?.invoke()
                 Tool.NEXT -> next?.invoke()
-                Tool.SPEED, Tool.SETTINGS, Tool.CC -> openMenu(item)
+                Tool.SPEED, Tool.SETTINGS, Tool.CC, Tool.LANGUAGE -> openMenu(item)
             }
             else -> return@onPreviewKeyEvent false
         }
@@ -553,7 +607,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         return true
                     }
                 }
-                loadUrl(provider.playerUrl(movie.id, movie.episode))
+                loadUrl(provider.playerUrl(movie.id, movie.episode, preference))
                 post { if (live) requestFocus() }
             }
         })
@@ -577,18 +631,20 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         }
         if (menu != null) {
             val checked = when (menu) {
-                Tool.CC -> if (useFile) tracks.size + 1 else tracks.indexOfFirst { it.active } + 1
+                Tool.CC -> if (useFile) options.lastIndex - 2 else tracks.indexOfFirst { it.active } + 1
+                Tool.LANGUAGE -> subtitleLanguages.keys.indexOf(preference)
                 Tool.SPEED -> speeds.indexOf(speed)
                 else -> -1
             }
             val title = when (menu) {
                 Tool.CC -> "Subtitles"
+                Tool.LANGUAGE -> "Request language"
                 Tool.SPEED -> "Playback speed"
                 else -> "Settings"
             }
             key(title) { Options(title, options, cursor, checked,
-                if (menu == Tool.SETTINGS && useFile) "Subtitle delay   ${offset / 1000.0} s" else notice) }
-            if (menu == Tool.SETTINGS && cursor >= 3) {
+                if (menu == Tool.SETTINGS && useFile && cursor >= 7) "Subtitle delay   ${offset / 1000.0} s" else notice) }
+            if (menu == Tool.SETTINGS && cursor >= 3 && cursor != 6) {
                 Box(Modifier.fillMaxWidth(.58f).align(Alignment.CenterStart).padding(24.dp),
                     contentAlignment=Alignment.Center) {
                     SubtitleLine(if (cursor >= 6) line.ifBlank { "Subtitle preview" } else "Subtitle preview",style)

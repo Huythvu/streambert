@@ -39,12 +39,15 @@ enum class MovieProvider(val label: String, val host: String) {
         return "https://$host$route"
     }
 
-    fun playerUrl(id: Int, episode: Episode?): String {
+    fun playerUrl(id: Int, episode: Episode?, captions: String? = null): String {
         require(id > 0)
-        if (episode == null) return movieUrl(id)
+        val language = captions?.substringBefore('-')?.lowercase()
+        val sub = if (this == VIDRIFT && language != null && language.matches(Regex("[a-z]{2}")))
+            "&sub=$language" else ""
+        if (episode == null) return movieUrl(id) + sub
         val path = "$id/${episode.season}/${episode.number}"
         return "https://$host" + when (this) {
-            VIDRIFT -> "/embed/tv/$path?hide=next,episodes,cast&brandColor=e50914"
+            VIDRIFT -> "/embed/tv/$path?hide=next,episodes,cast&brandColor=e50914$sub"
             VIDNEST -> "/tv/$path"
             AETHER -> "/media/tmdb-tv-$path"
         }

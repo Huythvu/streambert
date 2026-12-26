@@ -35,18 +35,20 @@ data class Film(
     val id: Int, val name: String, val year: String, val summary: String,
     val poster: String?, val backdrop: String?, val rating: Double,
     val series: Boolean = false, val episode: Episode? = null,
-    val anime: Boolean = false, val releaseDate: String = year
+    val anime: Boolean = false, val releaseDate: String = year, val imdbId: String? = null
 ) {
     val catalogKey get() = if (series) "tv.$id" else id.toString()
     val key get() = episode?.let { "$catalogKey.${it.season}.${it.number}" } ?: catalogKey
     val displayName get() = episode?.let { "$name  ·  ${it.code}" } ?: name
     fun image(hero: Boolean): String? {
         val path = if (hero) backdrop ?: poster else poster ?: backdrop
-        return path?.let { "https://image.tmdb.org/t/p/" + (if (hero) "w1280" else "w342") + it }
+        if (path != null) return "https://image.tmdb.org/t/p/" + (if (hero) "w1280" else "w342") + path
+        val art = if (hero) "background/medium" else "poster/small"
+        return imdbId?.takeIf { it.matches(IMDB_ID) }?.let { "https://images.metahub.space/$art/$it/img" }
     }
 
     fun json() = JSONObject().put("id", id).put("title", name).put("release_date", releaseDate)
-        .put("anime", anime)
+        .put("anime", anime).put("imdb_id", imdbId)
         .put("overview", summary).put("poster_path", poster).put("backdrop_path", backdrop)
         .put("vote_average", rating).put("media_type", if (series) "tv" else "movie")
         .apply { episode?.let {
@@ -72,7 +74,7 @@ data class Film(
                 genres != null && (0 until genres.length()).any { genres.optInt(it) == 16 })
             return Film(id, title, date.take(4), field("overview"),
                 art("poster_path"), art("backdrop_path"), obj.optDouble("vote_average", 0.0),
-                series, episode, anime, date)
+                series, episode, anime, date, field("imdb_id").takeIf { it.matches(IMDB_ID) })
         }
     }
 }
@@ -90,7 +92,13 @@ enum class Shelf(val label: String, val path: String) {
     HISTORY("History", ""),
     WATCHED("Watched", ""),
     DISCOVER("Discover", ""),
-    FOR_YOU("For you", ""),
+    FOR_YOU("Recommended for you", ""),
+    HIT_MOVIES("Popular movies", ""),
+    HIT_SERIES("Popular series", ""),
+    FRESH("New releases", ""),
+    HIGH_SCORE("Highly rated movies", ""),
+    ANIME("Popular anime", ""),
+    BECAUSE("Because you watched", ""),
     RELATED("More like this", "");
     val local get() = this == SAVED || this == FAVORITES || this == HISTORY || this == WATCHED || this == CONTINUE
 }
@@ -122,9 +130,10 @@ private fun fetch(path: String, token: String): String {
 
 class Tmdb(private val token: String, private val get: (String, String) -> String = ::fetch) {
     internal fun imdbId(film: Film): String? {
+        film.imdbId?.takeIf { it.matches(IMDB_ID) }?.let { return it }
         val type = if (film.series) "tv" else "movie"
         return JSONObject(get("$type/${film.id}/external_ids", token))
-            .optString("imdb_id").takeIf { it.matches(Regex("tt[0-9]{7,12}")) }
+            .optString("imdb_id").takeIf { it.matches(IMDB_ID) }
     }
 
     private val logos = object : LinkedHashMap<String, String?>(128, .75f, true) {

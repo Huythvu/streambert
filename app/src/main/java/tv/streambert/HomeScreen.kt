@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.*
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withPermit
 
 internal class HomeData(first: List<Film>?) {
     val rows = mutableStateMapOf<Shelf,List<Film>>().apply {
@@ -26,6 +27,8 @@ internal class HomeData(first: List<Film>?) {
     }
     var failure by mutableStateOf("")
     var refresh by mutableIntStateOf(0)
+    val catalogs = mutableStateMapOf<Cinemeta,List<CatalogScore>>()
+    var reason by mutableStateOf("")
 }
 
 // Network connectivity can come up a few seconds after the TV launches the app.
@@ -42,7 +45,24 @@ internal suspend fun loadShelf(source: Shelf, fetch: () -> List<Film>): List<Fil
 }
 
 @Composable
-internal fun LoadHome(api: Tmdb, home: HomeData, seeds: List<Film>, enabled: Set<Shelf>) {
+internal fun LoadHome(api: Tmdb, home: HomeData, history: List<Film>, liked: List<Film>,
+                      saved: List<Film>, enabled: Set<Shelf>) {
+    val ratings = LocalRatings.current
+    val slots = remember { kotlinx.coroutines.sync.Semaphore(2) }
+    for (catalog in Cinemeta.entries) {
+        LaunchedEffect(catalog,home.refresh,catalog.shelf in enabled) {
+            if (catalog.shelf !in enabled || catalog in home.catalogs) return@LaunchedEffect
+            try {
+                val batch = slots.withPermit { withContext(Dispatchers.IO) { catalog.fetch() } }
+                ratings.prime(batch)
+                home.catalogs[catalog] = batch
+                home.rows[catalog.shelf] = catalog.row(batch)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Optional catalogs must never hold up the TMDB rows.
+            }
+        }
+    }
     LaunchedEffect(home.refresh, enabled) {
         home.failure = ""
         for (source in listOf(Shelf.WEEK,Shelf.SERIES,Shelf.NEW,Shelf.TOP)) {
@@ -55,16 +75,33 @@ internal fun LoadHome(api: Tmdb, home: HomeData, seeds: List<Film>, enabled: Set
             }
         }
     }
-    val distinct = seeds.distinctBy { it.catalogKey }.take(3)
-    LaunchedEffect(distinct.map { it.catalogKey }, enabled) {
-        if (distinct.isEmpty() || Shelf.FOR_YOU !in enabled) {
-            home.rows.remove(Shelf.FOR_YOU)
-            return@LaunchedEffect
-        }
+    val seeds = listOfNotNull(history.firstOrNull(), liked.firstOrNull(), saved.firstOrNull()) +
+        history + liked + saved
+    val distinct = seeds.distinctBy { it.catalogKey }
+    val last = history.firstOrNull()
+    val keys = distinct.map { it.catalogKey }
+    var lists by remember(keys,last?.catalogKey,enabled) { mutableStateOf(emptyList<List<Film>>()) }
+    LaunchedEffect(keys,last?.catalogKey,enabled) {
+        home.reason = last?.name.orEmpty()
+        if (distinct.isEmpty() || (Shelf.FOR_YOU !in enabled && Shelf.BECAUSE !in enabled)) return@LaunchedEffect
         delay(700)
-        try {
-            home.rows[Shelf.FOR_YOU] = withContext(Dispatchers.IO) { api.recommendations(distinct) }
-        } catch (e: Exception) { if (e is CancellationException) throw e }
+        lists = distinct.take(if (Shelf.FOR_YOU in enabled) 3 else 1).map { seed ->
+            async(Dispatchers.IO) {
+                try { api.related(seed) }
+                catch (e: Exception) { if (e is CancellationException) throw e else emptyList() }
+            }
+        }.awaitAll()
+    }
+    LaunchedEffect(lists, keys, last?.catalogKey, enabled, home.catalogs.size) {
+        val scores = home.catalogs.values.flatten().filterNot { it.film.anime }.mapNotNull { entry ->
+            entry.score?.let { entry.film.catalogKey to it.value }
+        }.toMap()
+        val mixed = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        val picks = if (Shelf.FOR_YOU in enabled) rankPicks(mixed,keys.toSet(),scores).take(20) else emptyList()
+        home.rows[Shelf.FOR_YOU] = picks
+        val shown = picks.take(8).map { it.catalogKey }
+        home.rows[Shelf.BECAUSE] = if (last == null || Shelf.BECAUSE !in enabled) emptyList()
+            else rankPicks(lists.firstOrNull().orEmpty(),(keys+shown).toSet(),scores)
     }
 }
 
@@ -115,7 +152,8 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
                     val position = nav.homeIndex(row,items)
                     val state = rememberLazyListState(if (row == source) (position-2).coerceAtLeast(0) else 0)
                     Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Copy(row.heading,18,weight=FontWeight.Bold)
+                        Copy(if (row == Shelf.BECAUSE) "Because you watched " + home.reason else row.heading,
+                            18,weight=FontWeight.Bold,modifier=Modifier.widthIn(max=700.dp))
                         Spacer(Modifier.weight(1f))
                         Copy(if (row == source) "${index+1}   /   ${items.size}" else "",12,Muted,modifier=Modifier.padding(5.dp))
                     }

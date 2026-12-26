@@ -1,5 +1,23 @@
 # Streambert TV review
 
+## Local 1.0.1-preview — Build 28
+
+- Home adds Cinemeta popular movies, popular series, popular anime, new releases and highly rated
+  movies (IMDb 7.5+ from Featured). Catalog artwork uses MetaHub when TMDB art is absent.
+  Discover filters still apply to TMDB. Anime uses AniList on focus.
+- Recommended for you blends TMDB results for up to three profile titles, excludes history and
+  saved titles, and boosts high IMDb scores by up to four positions where catalog scores exist.
+  Because you watched uses the latest history entry and excludes the first eight recommendations.
+- Start with a comfortable TV volume. The player restores embedded muted or near-zero audio at
+  startup. Settings → Restore player sound manually resets the embedded player to full gain.
+  Android system volume stays unchanged.
+- In CC, choose a listed track directly. Vidrift also offers Request language to reload at the
+  current checkpoint with a preferred language. It cannot guarantee a track exists. Hardcoded
+  subtitles cannot be removed.
+- Android 10 emulator checks covered Cinemeta rows, season navigation, zero-volume recovery in a
+  test video and switching Vidrift subtitles on Spirited Away between English, Arabic and Off.
+  Physical TV sound still needs verification.
+
 ## Local build 27 — player
 
 - Enable Play next episode in Settings. At the end of an episode with a released successor,

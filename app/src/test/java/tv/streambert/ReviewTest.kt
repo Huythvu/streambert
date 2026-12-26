@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewTest {
+    @Test fun keepSelectedTranslationWhenThereAreSeveralEnglishTracks() {
+        val tracks = listOf(CaptionTrack(500,"English",false,"en"),
+            CaptionTrack(502,"English 2",true,"en"),CaptionTrack(504,"Arabic",false,"ar"))
+        assertEquals(502,captionChoice(tracks,"en"))
+        assertEquals(504,captionChoice(tracks,"ar"))
+        assertEquals(-1,captionChoice(tracks,"off"))
+    }
+
     @Test fun subtitleAppearanceCyclesAndProducesBoundedWebVttStyle() {
         val style = CaptionStyle()
         assertEquals(style,style.nextSize().nextSize().nextSize().nextSize())

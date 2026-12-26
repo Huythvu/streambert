@@ -28,24 +28,60 @@ internal fun captionScript(choice: Int? = null): String {
       const v=document.querySelector('video');
       if(!v) return [];
       const pick=$choice;
-      const tracks=Array.from(v.textTracks).map((t,index)=>({t,index}))
-        .filter(x=>x.t.kind==='subtitles'||x.t.kind==='captions');
-      if(tracks.length){
-        if(pick!==null && (pick===-1 || tracks.some(x=>x.index===pick))){
-          tracks.forEach(x=>x.t.mode=x.index===pick?'showing':'disabled');
-        }
-        return tracks.map(x=>({index:x.index,title:x.t.label,lang:x.t.language,active:x.t.mode==='showing'}));
-      }
+      // Some providers render their own tracks and expose only a placeholder on the video.
+      try {
       if(typeof window.jwplayer==='function'){
         const p=window.jwplayer();
         if(p && p.getCaptionsList && p.setCurrentCaptions && p.getCurrentCaptions){
           const list=p.getCaptionsList();
-          if(pick!==null && pick<list.length) p.setCurrentCaptions(pick<0?0:pick);
-          return list.map((t,index)=>({index,title:t.label,lang:t.language,
-            active:index===p.getCurrentCaptions()})).slice(1);
+          if(list.length>1){
+            if(pick!==null && pick<list.length) p.setCurrentCaptions(pick<0?0:pick);
+            return list.map((t,index)=>({index,title:t.label,lang:t.language,
+              active:index===p.getCurrentCaptions()})).slice(1);
+          }
         }
       }
-      return [];
+      } catch (_) {}
+      const player=v.closest('media-player,[data-media-player]');
+      function captions(list){
+        return Array.from(list||[]).map((t,index)=>({t,index}))
+          .filter(x=>x.t.kind==='subtitles'||x.t.kind==='captions');
+      }
+      const native=captions(v.textTracks);
+      // Vidrift loads cues only when its own subtitle menu selects a track.
+      // Only match subtitle labels, never upload, sync, or other player actions.
+      if(location.hostname==='embed.vidrift.net'){
+        const panel=Array.from(document.querySelectorAll('.subtitle-view')).find(p=>
+          p.querySelector('.subs-title')?.textContent.trim()==='Subtitles');
+        if(panel){
+          const buttons=()=>Array.from(panel.querySelectorAll('button.panel-item'));
+          const label=b=>b.innerText.trim();
+          const off=buttons().find(b=>label(b)==='Off');
+          const rows=()=>{
+            const choices=buttons().filter(b=>b.parentElement!==panel &&
+              native.some(x=>x.t.label && x.t.label.trim()===label(b)));
+            return choices.map((b,i)=>{
+              const title=label(b), lang=native.find(x=>x.t.label.trim()===title).t.language;
+              const duplicate=choices.slice(0,i).some(other=>label(other)===title);
+              return {b,index:500+i,title:duplicate?title+' (alternate)':title,
+                lang:duplicate?'':lang,active:b.classList.contains('active')};
+            });
+          };
+          const options=rows();
+          if(off && options.length){
+            const btn=pick===-1?off:options.find(x=>x.index===pick)?.b;
+            if(btn && !btn.classList.contains('active')) btn.click();
+            return rows().map(({b,...item})=>item);
+          }
+        }
+      }
+      if(pick>=500) return [];
+      const custom=captions(player && player.textTracks);
+      const tracks=custom.length && custom.length>=native.length ? custom : native;
+      if(pick!==null && (pick===-1 || tracks.some(x=>x.index===pick))){
+        tracks.forEach(x=>x.t.mode=x.index===pick?'showing':'disabled');
+      }
+      return tracks.map(x=>({index:x.index,title:x.t.label,lang:x.t.language,active:x.t.mode==='showing'}));
     })()
     """
 }
@@ -101,6 +137,8 @@ internal class SubtitleFile private constructor(private val cues: List<Cue>) {
 internal fun captionChoice(tracks: List<CaptionTrack>, preference: String?): Int? {
     if (preference == null) return null
     if (preference == "off") return -1
+    // Keep an explicitly selected translation when several tracks share a language.
+    tracks.firstOrNull { it.active && it.preference == preference }?.let { return it.index }
     tracks.firstOrNull { it.preference == preference }?.let { return it.index }
     val language = Locale.forLanguageTag(preference).language
     if (language.isBlank()) return null

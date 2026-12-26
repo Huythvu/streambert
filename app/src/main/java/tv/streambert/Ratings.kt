@@ -35,7 +35,7 @@ internal fun Film.released(today: LocalDate = LocalDate.now()) =
     }
 
 // This client never receives TMDB credentials. IDs are validated before building URLs.
-private fun publicJson(url: String, body: JSONObject?): JSONObject {
+internal fun publicJson(url: String, body: JSONObject?): JSONObject {
     val conn = URL(url).openConnection() as HttpsURLConnection
     try {
         conn.instanceFollowRedirects = false
@@ -101,6 +101,12 @@ internal class Ratings(private val lookup: RatingLookup, private val scope: Coro
     private val active = mutableSetOf<String>()
     private val slots = Semaphore(2)
     private var nextAnime = 0L
+
+    fun prime(entries: List<CatalogScore>) {
+        for ((film,score) in entries) {
+            if (!film.anime && score != null && film.released()) store(film.catalogKey,score)
+        }
+    }
 
     private fun store(key: String, rating: Rating?) {
         if (entries.size >= 256 && key !in entries) entries.remove(entries.minBy { it.value.expires }.key)
