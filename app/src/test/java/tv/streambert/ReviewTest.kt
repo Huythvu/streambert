@@ -5,6 +5,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewTest {
+    @Test fun streamChoicesKeepTheProviderOrderAndRejectInvalidSelections() {
+        val raw = """[{"label":"Japanese","selected":true},{"label":"English"}]"""
+        assertEquals(listOf(StreamOption("Japanese",true),StreamOption("English",false)), streamOptions(raw))
+        assertTrue(streamOptions("""[{"label":""},{"label":"English"}]""").isEmpty())
+        assertTrue(streamOptions("null").isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { streamMenuScript(true, -1) }
+        assertThrows(IllegalArgumentException::class.java) { streamMenuScript(false, 64) }
+    }
+
+    @Test fun customOverlayUsesTheSameCaptionStyleAndFixedBottomInsetAfterSeeking() {
+        val css = CaptionStyle(28, CaptionInk.YELLOW, CaptionBox.SOLID).cueScript()
+        val overlay = css.substringAfter("html body .caption-overlay {", "")
+        assertTrue(overlay.contains("bottom:7.78vh !important"))
+        assertTrue(overlay.contains("color:#FFE270"))
+        assertTrue(overlay.contains("rgba(0,0,0,1.0)"))
+        assertTrue(overlay.contains("font-size:"))
+        assertTrue(overlay.contains("transition:none"))
+        assertTrue(TV_VIDEO_CONTROLS.contains(".caption-overlay"))
+    }
+
     @Test fun keepSelectedTranslationWhenThereAreSeveralEnglishTracks() {
         val tracks = listOf(CaptionTrack(500,"English",false,"en"),
             CaptionTrack(502,"English 2",true,"en"),CaptionTrack(504,"Arabic",false,"ar"))

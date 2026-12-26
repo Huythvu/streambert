@@ -36,17 +36,25 @@ internal data class CaptionStyle(
         prefs.edit().putInt("size",size).putString("ink",ink.name).putString("box",box.name).apply()
     }
 
-    // Native WebVTT tracks use the viewport, while imported subtitles render in Compose.
-    // Only constants and bounded numbers enter the stylesheet.
-    fun cueScript() = """
+    // Vidrift's own overlay moves when its hidden controls wake up after a seek.
+    // Pin it to the same viewport inset as imported subtitles, without changing cue visibility.
+    fun cueScript(): String {
+        val css = "font-size:${size.coerceIn(18,33)*100/540.0}vh !important;" +
+            "color:${ink.hex} !important;background-color:rgba(0,0,0,${box.alpha}) !important;" +
+            "text-shadow:0 1px 3px black !important;"
+        return """
         let style=document.getElementById('streambert-cues');
         if(!style){
           style=document.createElement('style');
           style.id='streambert-cues';
           document.head.appendChild(style);
         }
-        style.textContent='video::cue {font-size:${size.coerceIn(18,33)*100/540.0}vh !important;color:${ink.hex} !important;background-color:rgba(0,0,0,${box.alpha}) !important;text-shadow:0 1px 3px black !important}';
-    """.trimIndent()
+        style.textContent='video::cue {$css}';
+        if(location.hostname==='embed.vidrift.net'){
+          style.textContent+='html body .caption-overlay {$css bottom:7.78vh !important;top:auto !important;transition:none !important;line-height:1.2 !important;padding:.7vh 1.8vh !important;border-radius:.9vh !important;max-width:85vw !important;box-sizing:border-box !important;}';
+        }
+        """.trimIndent()
+    }
 
     companion object {
         fun read(prefs: SharedPreferences) = CaptionStyle(

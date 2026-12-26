@@ -134,7 +134,11 @@ internal const val RESTORE_AUDIO = """
 private const val VIDEO_STATUS = """
 (function(){
  const v=document.querySelector('video');
- if(!v) return 'waiting';
+ if(!v){
+   if(location.hostname==='aether.ist' && document.body?.innerText.includes('Failed to fetch dynamically imported module'))
+     return 'failed';
+   return 'waiting';
+ }
  if(v.error) return 'failed';
  if(v.ended) return [0,0,0,true,true];
  const rect=v.getBoundingClientRect();
@@ -189,6 +193,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     val speeds = remember { listOf(0.75, 1.0, 1.25, 1.5, 2.0) }
     var tracks by remember { mutableStateOf(emptyList<CaptionTrack>()) }
     var pendingTrack by remember { mutableStateOf<Job?>(null) }
+    var streamChoices by remember { mutableStateOf(emptyList<StreamOption>()) }
+    var streamRevision by remember { mutableIntStateOf(0) }
     var file by session.file
     var useFile by session.useFile
     val preferences = remember { context.personal("player_settings") }
@@ -215,13 +221,13 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         LaunchedEffect(Unit) { failure("Android System WebView is unavailable.") }
         return
     }
-    LaunchedEffect(started, style) {
+    LaunchedEffect(started, style, streamRevision) {
         if (started) browser.control(style.cueScript())
     }
-    LaunchedEffect(started, speed) {
+    LaunchedEffect(started, speed, streamRevision) {
         if (started) browser.control("v.playbackRate=$speed")
     }
-    LaunchedEffect(started, preference, useFile, menu == Tool.CC) {
+    LaunchedEffect(started, preference, useFile, menu == Tool.CC, streamRevision) {
         if (!started || menu == Tool.CC) return@LaunchedEffect
         repeat(6) {
             if (menu == Tool.CC) return@LaunchedEffect
@@ -294,6 +300,20 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             cursor = subtitleLanguages.keys.indexOf(preference).coerceAtLeast(0)
             notice = "Restarts at your position. Available languages depend on this source."
         }
+        if (item == Tool.AUDIO || item == Tool.STREAM) {
+            streamChoices = emptyList()
+            browser.evaluateJavascript(streamMenuScript(item == Tool.AUDIO)) { raw ->
+                if (live && menu == item) {
+                    streamChoices = streamOptions(raw)
+                    cursor = streamChoices.indexOfFirst { it.selected }.coerceAtLeast(0)
+                    notice = when {
+                        streamChoices.isEmpty() -> "No options available on this stream."
+                        item == Tool.AUDIO -> "Audio languages depend on the stream."
+                        else -> "Wrong video or dub? Try a different stream for this title."
+                    }
+                }
+            }
+        }
         if (item == Tool.SETTINGS) {
             browser.evaluateJavascript("""(function(){
                 const v=document.querySelector('video');
@@ -311,7 +331,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             browser.evaluateJavascript(captionScript()) {
                 if (live && menu == Tool.CC) {
                     tracks = parseTracks(it)
-                    cursor = if (useFile) tracks.size + (if (provider == MovieProvider.VIDRIFT) 2 else 1)
+                    cursor = if (useFile) tracks.size + (if (provider.supportsCaptionRequest) 2 else 1)
                         else tracks.indexOfFirst { it.active } + 1
                     if (tracks.isEmpty()) notice = "No selectable tracks. Captions embedded in the picture cannot be turned off."
                 }
@@ -323,10 +343,12 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         Tool.SETTINGS -> listOf("Subtitles", "Playback speed", "Source   ·   " + provider.label,
             "Subtitle size   ${style.size}", "Color   ${style.ink.label}", "Background   ${style.box.label}",
             "Restore player sound") +
+            (if (provider == MovieProvider.VIDRIFT) listOf("Audio track", "Vidrift streams") else emptyList()) +
             if (useFile) listOf("Earlier   −0.5 s", "Later   +0.5 s", "Reset timing") else emptyList()
+        Tool.AUDIO, Tool.STREAM -> streamChoices.map { it.label } + "Back"
         Tool.LANGUAGE -> subtitleLanguages.values.toList()
         Tool.CC -> listOf("Off") + tracks.map { it.title } +
-            listOfNotNull("Request language…".takeIf { provider == MovieProvider.VIDRIFT }) +
+            listOfNotNull("Request language…".takeIf { provider.supportsCaptionRequest }) +
             listOfNotNull("Local subtitles".takeIf { file != null }, "Send from phone", "Open file on TV")
         else -> emptyList()
     }
@@ -353,9 +375,36 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         "Player unmuted. Check TV sound or try another source if still silent."
                         else "No audio control available. Try another source."
                 }
-                7 -> offset = (offset - 500).coerceAtLeast(-30000)
-                8 -> offset = (offset + 500).coerceAtMost(30000)
-                9 -> offset = 0
+                else -> when {
+                    provider == MovieProvider.VIDRIFT && cursor == 7 -> openMenu(Tool.AUDIO)
+                    provider == MovieProvider.VIDRIFT && cursor == 8 -> openMenu(Tool.STREAM)
+                    useFile && cursor == options.lastIndex-2 -> offset = (offset - 500).coerceAtLeast(-30000)
+                    useFile && cursor == options.lastIndex-1 -> offset = (offset + 500).coerceAtMost(30000)
+                    useFile && cursor == options.lastIndex -> offset = 0
+                }
+            }
+            Tool.AUDIO, Tool.STREAM -> {
+                if (cursor == options.lastIndex) {
+                    openMenu(Tool.SETTINGS)
+                    return
+                }
+                val item = menu
+                val choice = cursor
+                save()
+                browser.evaluateJavascript(streamMenuScript(item == Tool.AUDIO, choice)) { raw ->
+                    if (live && menu == item) {
+                        if (streamOptions(raw).isEmpty()) {
+                            notice = "This menu changed. Reopen it and try again."
+                        } else {
+                            closePanel()
+                            tracker.userSeek()
+                            scope.launch {
+                                delay(1600)
+                                streamRevision++
+                            }
+                        }
+                    }
+                }
             }
             Tool.LANGUAGE -> {
                 preference = subtitleLanguages.keys.elementAt(cursor)
@@ -367,7 +416,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 speed = speeds[cursor]
                 closePanel()
             }
-            Tool.CC -> if (provider == MovieProvider.VIDRIFT && cursor == tracks.size + 1) {
+            Tool.CC -> if (provider.supportsCaptionRequest && cursor == tracks.size + 1) {
                 openMenu(Tool.LANGUAGE)
             } else if (cursor == options.lastIndex) {
                 try { picker.launch(arrayOf("*/*")) }
@@ -555,7 +604,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 Tool.TIME -> closePanel()
                 Tool.PREVIOUS -> previous?.invoke()
                 Tool.NEXT -> next?.invoke()
-                Tool.SPEED, Tool.SETTINGS, Tool.CC, Tool.LANGUAGE -> openMenu(item)
+                Tool.SPEED, Tool.SETTINGS, Tool.CC, Tool.LANGUAGE, Tool.AUDIO, Tool.STREAM -> openMenu(item)
             }
             else -> return@onPreviewKeyEvent false
         }
@@ -572,6 +621,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
+                    if (provider == MovieProvider.AETHER) cacheMode = WebSettings.LOAD_NO_CACHE
                     allowFileAccess = false
                     allowContentAccess = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -633,18 +683,21 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             val checked = when (menu) {
                 Tool.CC -> if (useFile) options.lastIndex - 2 else tracks.indexOfFirst { it.active } + 1
                 Tool.LANGUAGE -> subtitleLanguages.keys.indexOf(preference)
+                Tool.AUDIO, Tool.STREAM -> streamChoices.indexOfFirst { it.selected }
                 Tool.SPEED -> speeds.indexOf(speed)
                 else -> -1
             }
             val title = when (menu) {
                 Tool.CC -> "Subtitles"
                 Tool.LANGUAGE -> "Request language"
+                Tool.AUDIO -> "Audio track"
+                Tool.STREAM -> "Vidrift streams"
                 Tool.SPEED -> "Playback speed"
                 else -> "Settings"
             }
             key(title) { Options(title, options, cursor, checked,
-                if (menu == Tool.SETTINGS && useFile && cursor >= 7) "Subtitle delay   ${offset / 1000.0} s" else notice) }
-            if (menu == Tool.SETTINGS && cursor >= 3 && cursor != 6) {
+                if (menu == Tool.SETTINGS && useFile && cursor >= options.lastIndex-2) "Subtitle delay   ${offset / 1000.0} s" else notice) }
+            if (menu == Tool.SETTINGS && (cursor in 3..5 || useFile && cursor >= options.lastIndex-2)) {
                 Box(Modifier.fillMaxWidth(.58f).align(Alignment.CenterStart).padding(24.dp),
                     contentAlignment=Alignment.Center) {
                     SubtitleLine(if (cursor >= 6) line.ifBlank { "Subtitle preview" } else "Subtitle preview",style)

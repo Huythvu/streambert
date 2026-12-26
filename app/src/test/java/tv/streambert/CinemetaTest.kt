@@ -51,14 +51,16 @@ class CinemetaTest {
         assertEquals(listOf(4,1,3,7,5,6),ranked.map { it.id })
     }
 
-    @Test fun onlyVidriftReceivesSafeLanguageCodes() {
-        val source = MovieProvider.VIDRIFT
-        assertTrue(source.playerUrl(1,null,"en-US").endsWith("&sub=en"))
-        assertTrue(source.playerUrl(1,Episode(1,2,"Episode"),"da").endsWith("&sub=da"))
-        for (invalid in listOf("off","da&bad","English",null)) {
-            assertEquals(source.movieUrl(1),source.playerUrl(1,null,invalid))
+    @Test fun onlySupportedSourcesReceiveSafeLanguageCodes() {
+        val supported = listOf(MovieProvider.VIDRIFT, MovieProvider.VIDFAST)
+        for (source in supported) {
+            assertTrue(source.playerUrl(1,null,"en-US").endsWith("&sub=en"))
+            assertTrue(source.playerUrl(1,Episode(1,2,"Episode"),"da").endsWith("&sub=da"))
+            for (invalid in listOf("off","da&bad","English",null)) {
+                assertEquals(source.movieUrl(1),source.playerUrl(1,null,invalid))
+            }
         }
-        for (other in MovieProvider.entries - source)
+        for (other in MovieProvider.entries - supported)
             assertEquals(other.movieUrl(1),other.playerUrl(1,null,"en"))
     }
 }

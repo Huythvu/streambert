@@ -56,7 +56,7 @@ internal class LiveScrubber {
 }
 
 internal enum class Tool {
-    SPEED, PREVIOUS, PLAY, NEXT, CC, SETTINGS, TIME, LANGUAGE;
+    SPEED, PREVIOUS, PLAY, NEXT, CC, SETTINGS, TIME, LANGUAGE, AUDIO, STREAM;
 
     fun vertical(up: Boolean) = when {
         up -> TIME

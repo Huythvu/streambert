@@ -21,7 +21,7 @@ class MovieProviderTest {
 
     @Test fun automaticAndManualSelection() {
         val all = MovieProvider.order(null)
-        assertEquals(listOf(MovieProvider.VIDRIFT, MovieProvider.VIDNEST, MovieProvider.AETHER), all)
+        assertEquals(listOf(MovieProvider.VIDRIFT, MovieProvider.VIDFAST, MovieProvider.VIDNEST, MovieProvider.AETHER), all)
         for (p in all) assertEquals(listOf(p), MovieProvider.order(MovieProvider.fromId(p.name)))
         assertNull(MovieProvider.fromId("retired"))
     }
@@ -36,5 +36,17 @@ class MovieProviderTest {
             assertFalse(p.allowsNavigation(url.replace(p.host, p.host + ".example.org"), 775))
             assertFalse(p.allowsNavigation("intent://external", 775))
         }
+    }
+
+    @Test fun vidfastUsesDesktopMovieAndEpisodeRoutes() {
+        val provider = MovieProvider.VIDFAST
+        val episode = Episode(2,4,"Episode")
+        val url = provider.playerUrl(122,episode,"ja")
+        assertEquals("https://vidfast.vc/movie/122",provider.movieUrl(122).substringBefore('?'))
+        assertEquals("https://vidfast.vc/tv/122/2/4",url.substringBefore('?'))
+        assertTrue(url.endsWith("&sub=ja"))
+        assertTrue(provider.allowsNavigation(url,122,episode))
+        assertFalse(provider.allowsNavigation(url,122,episode.copy(number=5)))
+        assertFalse(provider.allowsNavigation(url.replace("vidfast.vc","vidfast.vc.example"),122,episode))
     }
 }

@@ -26,13 +26,17 @@ data class FrameSample(val seconds: Double, val frames: Long, val duration: Int 
 // Only desktop routes that accept a numeric TMDB ID without Electron interception.
 enum class MovieProvider(val label: String, val host: String) {
     VIDRIFT("Vidrift", "embed.vidrift.net"),
+    VIDFAST("Vidfast", "vidfast.vc"),
     VIDNEST("Vidnest", "vidnest.fun"),
     AETHER("Aether", "aether.ist");
+
+    val supportsCaptionRequest get() = this == VIDRIFT || this == VIDFAST
 
     fun movieUrl(id: Int): String {
         require(id > 0)
         val route = when (this) {
             VIDRIFT -> "/embed/movie/$id?hide=next,episodes,cast&brandColor=e50914"
+            VIDFAST -> "/movie/$id$VIDFAST_OPTIONS"
             AETHER -> "/media/tmdb-movie-$id"
             VIDNEST -> "/movie/$id"
         }
@@ -42,12 +46,13 @@ enum class MovieProvider(val label: String, val host: String) {
     fun playerUrl(id: Int, episode: Episode?, captions: String? = null): String {
         require(id > 0)
         val language = captions?.substringBefore('-')?.lowercase()
-        val sub = if (this == VIDRIFT && language != null && language.matches(Regex("[a-z]{2}")))
+        val sub = if (supportsCaptionRequest && language != null && language.matches(Regex("[a-z]{2}")))
             "&sub=$language" else ""
         if (episode == null) return movieUrl(id) + sub
         val path = "$id/${episode.season}/${episode.number}"
         return "https://$host" + when (this) {
             VIDRIFT -> "/embed/tv/$path?hide=next,episodes,cast&brandColor=e50914$sub"
+            VIDFAST -> "/tv/$path$VIDFAST_OPTIONS$sub"
             VIDNEST -> "/tv/$path"
             AETHER -> "/media/tmdb-tv-$path"
         }
@@ -60,6 +65,7 @@ enum class MovieProvider(val label: String, val host: String) {
     }.getOrDefault(false)
 
     companion object {
+        private const val VIDFAST_OPTIONS = "?autoPlay=true&poster=true&title=true&pip=hide"
         fun fromId(name: String?) = entries.firstOrNull { it.name == name }
         fun order(preference: MovieProvider?, first: MovieProvider? = null): List<MovieProvider> = when {
             preference != null -> listOf(preference)

@@ -1,6 +1,16 @@
 # Streambert TV review
 
-## Local 1.0.1-preview — Build 28
+## Local 1.0.2-preview — Build 29
+
+- On Vidrift, change subtitle size, color and background. Skip ten seconds in each direction
+  with the controls hidden and check that captions stay near the bottom.
+- In the player settings, check Audio track and Vidrift streams. Available choices vary by
+  title and stream. If the wrong video plays, change streams or choose Source → Vidfast.
+- Auto tries Vidfast after Vidrift by default. A remembered working source can go first.
+  A playable but incorrect video won't trigger automatic fallback.
+- Test Vidfast with both a movie and an episode. Check seeking and CC → Request language.
+
+## 1.0.1-preview — Build 28
 
 - Home adds Cinemeta popular movies, popular series, popular anime, new releases and highly rated
   movies (IMDb 7.5+ from Featured). Catalog artwork uses MetaHub when TMDB art is absent.

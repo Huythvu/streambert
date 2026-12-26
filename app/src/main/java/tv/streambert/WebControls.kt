@@ -21,7 +21,7 @@ try {
       'video','[role="alert"]','[role="dialog"]','[role="status"]',
       'media-captions','.vds-captions','.jw-captions','.plyr__captions',
       '.vjs-text-track-display','.shaka-text-container','[data-captions]',
-      '.captions','.subtitles','[class*="subtitle-text" i]','[class*="caption-text" i]'
+      '.caption-overlay','.captions','.subtitles','[class*="subtitle-text" i]','[class*="caption-text" i]'
     ].join(',');
     const hidden = new Map();
     function hide(el) {
