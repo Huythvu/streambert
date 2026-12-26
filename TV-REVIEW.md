@@ -1,6 +1,23 @@
 # Streambert TV review
 
-## Local 1.0.3-preview — Build 30
+## Local 1.0.4-preview — Build 31
+
+- Open Discover. Choose Genres, press OK on Action, then highlight Adventure. After
+  350 ms the Preview heading should show both. OK keeps the genre. OK again removes
+  it immediately. Change Match genres from All to Any and compare the results.
+- Right browses the visible preview without saving it. Left from the first column
+  or Back returns to the highlighted option. Left or Back from a submenu returns
+  to the filters you kept. Up from the top of the rail returns to navigation.
+- Try movies and TV, sort order, individual years, decades, minimum TMDB ratings
+  and original language. Changing type clears incompatible genres. Reset filters
+  restores popular movies. Search → Genre opens the same live genre list.
+- Scroll past 20 titles, open details and press Back. Check focus returns to that
+  title. Scroll quickly through genres, then stop. Only the last selection should
+  update the grid. A failed request should keep the last posters and offer retry.
+- The most recent 12 first pages are cached in memory for three minutes. Additional
+  pages load only while browsing near the end of the grid.
+
+## 1.0.3-preview — Build 30
 
 - Check the red Streambert mark and name in the TV app drawer. On Search, enter the same
   letter twice and wait for results after each press. Focus should stay on that letter.

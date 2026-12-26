@@ -127,7 +127,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     val source = nav.source
     val request = when {
         browsingHome || source.local || source.path.isEmpty() && source in homeShelves -> null
-        source == Shelf.DISCOVER -> Listing(source,nav.filters)
+        source == Shelf.DISCOVER -> null
         source == Shelf.SEARCH -> Listing(source,query=nav.query.trim(),kind=nav.kind)
         else -> Listing(source)
     }
@@ -135,12 +135,10 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     val related = nav.related
     // Keep the active result set and selection alive when opening details or a filmography.
     val searchFeed = remember(nav.query.trim(),nav.kind) { CatalogFeed() }
-    val discoverFeed = remember(nav.filters) { CatalogFeed() }
     val moreFeed = remember(nav.expanded,person,related) { CatalogFeed() }
     val feed = when {
         request == null -> null
         nav.expanded != null -> moreFeed
-        source == Shelf.DISCOVER -> discoverFeed
         else -> searchFeed
     }
     suspend fun load() {
@@ -343,6 +341,8 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             Masthead(nav,anchor,profiles) { dialog = "settings" }
             if (browsingHome) {
                 HomeScreen(api,nav,home,rows,progressByKey,watchedKeys) { detail = it }
+            } else if (source == Shelf.DISCOVER) {
+                LiveDiscover(api,nav.discover,anchor,progressByKey,watchedKeys) { detail = it }
             } else {
                 val items = if (feed != null) feed.items else {
                     val titles = local[source] ?: rows[source].orEmpty()

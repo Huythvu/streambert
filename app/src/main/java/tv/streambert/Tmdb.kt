@@ -196,7 +196,8 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
                 CatalogItem.Person(Credit(id,name), pathToPhoto, obj.optString("known_for_department",""))
             } else Film.read(obj, tv)?.let { CatalogItem.Title(it) }
         }.distinctBy { it.key }
-        return CatalogPage(entries, page < data.optInt("total_pages",1).coerceAtMost(500))
+        return CatalogPage(entries, page < data.optInt("total_pages",1).coerceAtMost(500),
+            data.optInt("total_results",-1).takeIf { it >= 0 })
     }
 
     fun genres(tv: Boolean): List<Genre> {

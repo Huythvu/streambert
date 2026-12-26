@@ -58,24 +58,6 @@ private fun SidePreview(api: Tmdb, item: CatalogItem) {
 }
 
 @Composable
-private fun FilterBar(api: Tmdb, nav: CatalogNav, focus: FocusRequester) {
-    var field by remember { mutableIntStateOf(0) }
-    val f = nav.filters
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(if (f.tv) "TV shows  ▾" else "Movies  ▾",Modifier.focusRequester(focus),true) { field = 1 }
-        Chip(f.sort.title + "  ▾") { field = 5 }
-        Chip((f.genre?.title ?: "All genres") + "  ▾") { field = 2 }
-        Chip((f.year?.toString() ?: "Any year") + "  ▾") { field = 3 }
-        Chip((if (f.score == 0) "Any rating" else "TMDB ${f.score}+") + "  ▾") { field = 4 }
-        if (f != Filters()) Chip("Reset",flat=true) { nav.filters = Filters() }
-    }
-    if (field > 0) DiscoverMenu(api,f,field,{ field = 0 }) {
-        nav.filters = it
-        field = 0
-    }
-}
-
-@Composable
 internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, feed: CatalogFeed?,
                         load: suspend () -> Unit, history: WatchHistory, progress: Map<String,WatchProgress>,
                         queries: List<String>, clearSearch: () -> Unit, clearHistory: () -> Unit,
@@ -92,7 +74,6 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
     fun focusKey(item: CatalogItem) = (item as? CatalogItem.Title)?.film?.catalogKey ?: item.key
     val index = items.indexOfFirst { focusKey(it) == selectedId }.coerceAtLeast(0)
     val selected = items.getOrNull(index)
-    var genre by remember { mutableStateOf(false) }
     var restore by remember(pageId) { mutableStateOf(nav.returnTo != null || nav.expanded != null) }
     val grid = key(feed,nav.source,nav.sorting) {
         rememberLazyGridState(if (restore) (index/cols)*cols else 0)
@@ -124,11 +105,6 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { last ->
             if (last >= feed.items.size - cols && !feed.loading && feed.more && feed.error.isEmpty()) load()
         }
-    }
-    if (genre) DiscoverMenu(api,nav.filters,2,{ genre=false }) {
-        genre=false
-        nav.filters = it
-        nav.navigate(Destination.DISCOVER)
     }
     Column(Modifier.fillMaxSize().padding(horizontal=34.dp).padding(top=7.dp,bottom=15.dp)
         .onPreviewKeyEvent {
@@ -164,10 +140,12 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                 if (nav.library in listOf(Shelf.HISTORY,Shelf.CONTINUE,Shelf.WATCHED))
                     Chip("Clear history",size=13,click=clearHistory)
             }
-            else -> FilterBar(api,nav,first)
         }
         Row(Modifier.weight(1f), horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            if (search) SearchPad(nav, queries, clearSearch, first) { genre=true }
+            if (search) SearchPad(nav, queries, clearSearch, first) {
+                nav.discover.openGenres()
+                nav.navigate(Destination.DISCOVER)
+            }
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 if (search) {
                     val heading = when {

@@ -18,7 +18,7 @@ internal sealed class CatalogItem(val key: String, val name: String, val image: 
 }
 internal data class Listing(val source: Shelf, val filters: Filters = Filters(),
     val query: String = "", val kind: SearchKind = SearchKind.ALL)
-internal data class CatalogPage(val items: List<CatalogItem>, val more: Boolean)
+internal data class CatalogPage(val items: List<CatalogItem>, val more: Boolean, val total: Int? = null)
 
 internal class CatalogFeed {
     var items by mutableStateOf(emptyList<CatalogItem>())
@@ -63,7 +63,10 @@ internal class CatalogNav {
     var tab by mutableStateOf(Destination.HOME)
     var library by mutableStateOf(Shelf.SAVED)
     var sorting by mutableIntStateOf(0)
-    var filters by mutableStateOf(Filters())
+    val discover = DiscoverState()
+    var filters: Filters
+        get() = discover.selected
+        set(value) { discover.selected = value }
     var query by mutableStateOf("")
     var searchKeyFocus by mutableStateOf('A')
     var kind by mutableStateOf(SearchKind.ALL)

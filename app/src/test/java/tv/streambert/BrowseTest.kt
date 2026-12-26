@@ -25,7 +25,7 @@ class BrowseTest {
         assertEquals(8,recentSearches((1..10).map { it.toString() }, "new").size)
     }
     @Test fun movieAndSeriesFilters() {
-        val f = Filters(genre=Genre(28,"Action"),year=2020,score=7,sort=SortBy.RATING)
+        val f = Filters(genres=setOf(Genre(28,"Action")),year=2020,score=7,sort=SortBy.RATING)
         val path = f.path(2)
         assertTrue(path.startsWith("discover/movie?"))
         assertTrue(path.contains("primary_release_year=2020"))

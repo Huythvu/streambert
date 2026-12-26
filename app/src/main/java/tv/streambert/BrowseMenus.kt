@@ -25,12 +25,21 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
 data class Genre(val id: Int, val title: String)
 enum class SortBy(val title: String) { POPULAR("Popular"), RATING("TMDB top rated"), NEW("Newest") }
-data class Filters(val tv: Boolean = false, val genre: Genre? = null, val year: Int? = null,
-                   val score: Int = 0, val sort: SortBy = SortBy.POPULAR) {
-    val label get() = listOfNotNull(if (tv) "TV shows" else "Movies", genre?.title, year?.toString(),
-        if (score > 0) "★ $score+" else null, sort.title).joinToString("   ·   ")
+data class Filters(val tv: Boolean = false, val genres: Set<Genre> = emptySet(), val year: Int? = null,
+                   val score: Int = 0, val sort: SortBy = SortBy.POPULAR, val matchAny: Boolean = false,
+                   val decade: Int? = null, val language: String? = null) {
+    val period get() = year?.toString() ?: decade?.let { "${it}s" }
+    val genreLabel get() = genres.joinToString(if (matchAny) " or " else " + ") { it.title }
+    val label get() = listOfNotNull(if (tv) "TV shows" else "Movies", genreLabel.takeIf { it.isNotBlank() },
+        period, language?.let { discoverLanguages[it] }, if (score > 0) "TMDB $score+" else null,
+        sort.title).joinToString("   ·   ")
+    fun type(series: Boolean) = if (tv == series) this else copy(tv = series, genres = emptySet())
+    fun toggle(genre: Genre) = copy(genres = if (genre in genres) genres - genre else genres + genre)
+    fun effective() = if (matchAny && genres.size < 2) copy(matchAny=false) else this
     fun path(page: Int): String {
         require(page in 1..500 && score in 0..10)
+        require(genres.all { it.id > 0 } && (language == null || language in discoverLanguages))
+        require(decade == null || year == null && decade in 1900..2100 && decade % 10 == 0)
         val type = if (tv) "tv" else "movie"
         val date = if (tv) "first_air_date" else "primary_release_date"
         val order = when (sort) {
@@ -40,8 +49,15 @@ data class Filters(val tv: Boolean = false, val genre: Genre? = null, val year: 
         }
         return buildString {
             append("discover/$type?language=en-US&include_adult=false&sort_by=$order.desc&page=$page")
-            append("&$date.lte=${LocalDate.now()}")
-            if (genre != null) append("&with_genres=${genre.id}")
+            val today = LocalDate.now()
+            val until = decade?.let { LocalDate.of(it + 9,12,31).coerceAtMost(today) } ?: today
+            append("&$date.lte=$until")
+            if (decade != null) append("&$date.gte=$decade-01-01")
+            if (language != null) append("&with_original_language=$language")
+            if (genres.isNotEmpty()) {
+                val ids = genres.map { it.id }.distinct().sorted()
+                append("&with_genres=" + ids.joinToString(if (matchAny) "%7C" else ","))
+            }
             if (year != null) append(if (tv) "&first_air_date_year=$year" else "&primary_release_year=$year")
             if (score > 0) append("&vote_average.gte=$score")
             if (sort == SortBy.RATING || score > 0) append("&vote_count.gte=50")
@@ -72,44 +88,6 @@ internal fun Choices(title: String, labels: List<String>, close: () -> Unit,
             list.scrollToItem(start)
             withFrameNanos { }
             focus.requestFocus()
-        }
-    }
-}
-
-@Composable
-internal fun DiscoverMenu(api: Tmdb, current: Filters, field: Int, close: () -> Unit, apply: (Filters) -> Unit) {
-    val f = current
-    var genres by remember(f.tv) { mutableStateOf(emptyList<Genre>()) }
-    var message by remember(f.tv) { mutableStateOf("") }
-    val years = remember { (LocalDate.now().year downTo 1900).toList() }
-    val scores = listOf(0,5,6,7,8,9)
-    LaunchedEffect(f.tv, field) {
-        if (field == 2 && genres.isEmpty()) {
-            message = "Loading genres…"
-            try {
-                genres = withContext(Dispatchers.IO) { api.genres(f.tv) }
-                message = if (genres.isEmpty()) "No genres available." else ""
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                message = friendlyError(e)
-            }
-        }
-    }
-
-    key(field, genres.size) {
-        when (field) {
-            1 -> Choices("Type", listOf("Movies","TV shows"), close, if (f.tv) 1 else 0) {
-                apply(if (f.tv == (it == 1)) f else f.copy(tv = it == 1, genre = null))
-            }
-            2 -> Choices("Genre", listOf("Any genre") + genres.map { it.title }, close,
-                genres.indexOf(f.genre) + 1, message) { apply(f.copy(genre = genres.getOrNull(it-1))) }
-            3 -> Choices("Release year", listOf("Any year") + years.map { it.toString() }, close,
-                years.indexOf(f.year)+1) { apply(f.copy(year = years.getOrNull(it-1))) }
-            4 -> Choices("Minimum TMDB rating", scores.map { if (it == 0) "Any rating" else "★ $it or higher" },
-                close, scores.indexOf(f.score)) { apply(f.copy(score = scores[it])) }
-            5 -> Choices("Sort by", SortBy.entries.map { it.title }, close, f.sort.ordinal) {
-                apply(f.copy(sort = SortBy.entries[it]))
-            }
         }
     }
 }
