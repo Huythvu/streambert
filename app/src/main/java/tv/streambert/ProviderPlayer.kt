@@ -78,6 +78,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val provider = order[attempt]
+    val reconnect = remember(attempt) { NetworkRecovery() }
     val session = remember(movie.key) { PlaybackSession() }
     if (failure != null) {
         BackHandler(onBack = onExit)
@@ -100,11 +101,11 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
             if (preferred == null && tracker.started && mode == "last" &&
                 successes.getString(movie.catalogKey, null) != provider.name)
                 successes.edit().putString(movie.catalogKey, provider.name).apply()
-            if (tracker.duration > 0 && !tracker.ended)
+            if (tracker.checkpointChanged())
                 history.save(movie, tracker.position, tracker.duration)
         }
         BackHandler { save(); onExit() }
-        Embed(movie, provider, tracker, session, current > 0, reload = {
+        Embed(movie, provider, tracker, session, current > 0, reconnect, reload = {
             save()
             checkpoint = tracker.position
             retry++
@@ -139,7 +140,7 @@ private const val VIDEO_STATUS = """
      return 'failed';
    return 'waiting';
  }
- if(v.error) return 'failed';
+ if(v.error) return v.error.code===2 ? 'network' : 'failed';
  if(v.ended) return [0,0,0,true,true];
  const rect=v.getBoundingClientRect();
  const style=getComputedStyle(v);
@@ -169,7 +170,7 @@ private fun WebView.control(command: String) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker,
-                  session: PlaybackSession, recovering: Boolean, reload: () -> Unit,
+                  session: PlaybackSession, recovering: Boolean, reconnect: NetworkRecovery, reload: () -> Unit,
                   previous: (() -> Unit)?, next: (() -> Unit)?,
                   save: () -> Unit, completed: () -> Unit,
                   switch: () -> Unit, fail: (String) -> Unit) {
@@ -495,8 +496,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
         onDispose {
             save()
             live = false
-            browser.stopLoading()
-            browser.destroy()
+            pendingTrack?.cancel()
         }
     }
     LifecycleResumeEffect(browser) {
@@ -523,7 +523,15 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     browser.evaluateJavascript(VIDEO_STATUS) { continuation.resumeWith(Result.success(it)) }
                 }
             }
-            if (result == "\"failed\"") {
+            if (!live || !active) return@LaunchedEffect
+            if (result == "\"network\"" && started && !paused && !reconnect.used) {
+                buffering = true
+                status = "Reconnecting"
+                delay(1800)
+                if (live && active && reconnect.tryOnce()) reload()
+                return@LaunchedEffect
+            }
+            if (result == "\"failed\"" || result == "\"network\"") {
                 failure("Video unavailable or unsupported.")
                 return@LaunchedEffect
             }
@@ -693,13 +701,21 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         if (live && request.isForMainFrame) failure("Provider returned HTTP " + response.statusCode)
                     }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                        if (live) failure("The web player stopped.")
+                        if (live) {
+                            live = false
+                            failure("The web player stopped.")
+                        }
                         return true
                     }
                 }
                 loadUrl(provider.playerUrl(movie.id, movie.episode, preference?.let(::languageKey)))
                 post { if (live) requestFocus() }
             }
+        }, onReset = null, onRelease = { view ->
+            // Destroy only after AndroidView has detached. Do not call a dead renderer.
+            live = false
+            view.keepScreenOn = false
+            view.destroy()
         })
         if (!videoReady) {
             Box(Modifier.fillMaxSize().background(Ink)) {

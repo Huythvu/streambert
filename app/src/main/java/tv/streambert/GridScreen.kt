@@ -59,7 +59,7 @@ private fun SidePreview(api: Tmdb, item: CatalogItem) {
 
 @Composable
 internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, feed: CatalogFeed?,
-                        load: suspend () -> Unit, history: WatchHistory, progress: Map<String,WatchProgress>,
+                        load: suspend () -> Unit, watched: Set<String>, progress: Map<String,WatchProgress>,
                         queries: List<String>, clearSearch: () -> Unit, clearHistory: () -> Unit,
                         open: (CatalogItem) -> Unit) {
     val search = nav.tab == Destination.SEARCH && nav.expanded == null
@@ -185,7 +185,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                         val film = (item as? CatalogItem.Title)?.film
                         Poster(item,Modifier.fillMaxWidth().aspectRatio(.68f)
                             .then(if (i==index) Modifier.focusRequester(target) else Modifier),
-                            progress[item.key],film != null && history.isWatched(film),focus={
+                            progress[item.key],film != null && film.key in watched,focus={
                                 nav.selected[pageId]=focusKey(item)
                             }) { nav.selected[pageId]=focusKey(item); open(item) }
                     }

@@ -25,15 +25,31 @@ data class WatchProgress(val film: Film, val position: Int, val duration: Int, v
     }
 }
 
-// Filter before grouping so an unfinished episode cannot hide the last completed one.
-internal fun historyTitles(records: Collection<*>, watchedOnly: Boolean): List<Film> =
-    records.mapNotNull { raw ->
+internal data class LibraryHistory(val recent: List<Film> = emptyList(),
+    val watched: List<Film> = emptyList(), val watchedKeys: Set<String> = emptySet())
+
+// Keep separate winners for History and Watched. An unfinished episode
+// must not hide a previous completed episode from the same series.
+internal fun readHistory(records: Collection<*>): LibraryHistory {
+    val recent = mutableMapOf<String,Pair<Long,Film>>()
+    val watched = mutableMapOf<String,Pair<Long,Film>>()
+    val keys = mutableSetOf<String>()
+    for (raw in records) {
         runCatching {
             val obj = JSONObject(raw as String)
-            if (watchedOnly && !obj.optBoolean("watched")) return@runCatching null
-            Film.read(obj)?.let { obj.getLong("when") to it }
-        }.getOrNull()
-    }.sortedByDescending { it.first }.map { it.second }.distinctBy { it.catalogKey }
+            val film = Film.read(obj) ?: return@runCatching
+            val time = obj.getLong("when")
+            val key = film.catalogKey
+            if (time > (recent[key]?.first ?: Long.MIN_VALUE)) recent[key] = time to film
+            if (obj.optBoolean("watched")) {
+                keys.add(film.key)
+                if (time > (watched[key]?.first ?: Long.MIN_VALUE)) watched[key] = time to film
+            }
+        }
+    }
+    return LibraryHistory(recent.values.sortedByDescending { it.first }.map { it.second },
+        watched.values.sortedByDescending { it.first }.map { it.second },keys)
+}
 
 internal fun continueTitles(progress: List<WatchProgress>, queued: Collection<*>): List<Film> {
     val upcoming = queued.mapNotNull { raw ->
@@ -64,7 +80,7 @@ class WatchHistory(private val prefs: SharedPreferences, private val journal: Sh
         edit.apply()
     }
 
-    fun entries(watchedOnly: Boolean = false) = historyTitles(journal.all.values, watchedOnly)
+    internal fun snapshot() = readHistory(journal.all.values)
 
     fun isWatched(film: Film) = runCatching {
         JSONObject(journal.getString(film.key, "{}")!!).optBoolean("watched")
@@ -110,6 +126,17 @@ class WatchHistory(private val prefs: SharedPreferences, private val journal: Sh
     }
 }
 
+// Survives a WebView reload, resets when the provider changes.
+internal class NetworkRecovery {
+    var used = false
+        private set
+    fun tryOnce(): Boolean {
+        if (used) return false
+        used = true
+        return true
+    }
+}
+
 // One tracker per provider attempt. Only moving video can replace a saved checkpoint.
 class PlaybackTracker(val target: Int, private val hasFallback: Boolean = false) {
     var started = false
@@ -126,6 +153,17 @@ class PlaybackTracker(val target: Int, private val hasFallback: Boolean = false)
     private var seekAttempts = 0
     private var seekAt = 0
     private var userSeeking = false
+    private var savedPosition = -1
+    private var savedDuration = -1
+
+    // Back, lifecycle pause and view disposal can fire for a single exit.
+    internal fun checkpointChanged(): Boolean {
+        if (!started || ended || duration <= 0 || position < 5 ||
+            position == savedPosition && duration == savedDuration) return false
+        savedPosition = position
+        savedDuration = duration
+        return true
+    }
 
     // A user seek can arrive between the first visible frame and playback confirmation.
     // Do not mistake it for a provider bookmark or save it until video advances.

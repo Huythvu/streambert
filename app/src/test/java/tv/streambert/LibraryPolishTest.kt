@@ -15,8 +15,11 @@ class LibraryPolishTest {
     @Test fun historyUsesViewingOrderNotEpisodeNumber() {
         val journal = listOf(entry(episode(2), 30, false), entry(movie, 20, true),
             entry(episode(8), 10, true), "broken")
-        assertEquals(listOf(episode(2), movie), historyTitles(journal, false))
-        assertEquals(listOf(movie, episode(8)), historyTitles(journal, true))
+        val snapshot = readHistory(journal)
+        assertEquals(listOf(episode(2), movie), snapshot.recent)
+        assertEquals(listOf(movie, episode(8)), snapshot.watched)
+        assertTrue(episode(8).key in snapshot.watchedKeys)
+        assertFalse(episode(2).key in snapshot.watchedKeys)
     }
 
     @Test fun continueWatchingKeepsFocusWhenShowMovesToFront() {
@@ -51,13 +54,13 @@ class LibraryPolishTest {
         reopen().save(episode(1), 300, 1200)
         reopen().save(episode(2), 600, 1200)
         reopen().save(episode(2), 2, 1200)
-        assertEquals(1, reopen().entries().size)
+        assertEquals(1, reopen().snapshot().recent.size)
         assertEquals(600, reopen().read().single { it.film == episode(2) }.position)
         reopen().save(episode(2), 1180, 1200)
         assertTrue(reopen().isWatched(episode(2)))
         assertEquals(episode(1), reopen().read().single().film)
         reopen().forget(episode(2))
-        assertEquals(episode(1), reopen().entries().single())
+        assertEquals(episode(1), reopen().snapshot().recent.single())
     }
 
     @Test fun logosPreferEnglishPngAndShareCacheAcrossEpisodes() {

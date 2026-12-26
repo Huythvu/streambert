@@ -24,6 +24,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.compose.AsyncImagePainter
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.*
 
 internal val Ink = Color(0xff090b10)
@@ -110,7 +111,7 @@ internal fun PosterSkeletons(columns: Int) {
 internal fun TitleMark(api: Tmdb, film: Film, height: Int, size: Int) = key(film.catalogKey) {
     var logo by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(api) {
-        delay(300)
+        delay(440)
         try {
             logo = withContext(Dispatchers.IO) { api.logo(film) }
         } catch (e: Exception) {
@@ -129,12 +130,14 @@ internal fun TitleMark(api: Tmdb, film: Film, height: Int, size: Int) = key(film
 @Composable
 internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf(film.image(true)) }
-    LaunchedEffect(film.catalogKey) { delay(240); url = film.image(true) }
+    // Let repeated D-pad presses settle before decoding another large backdrop.
+    LaunchedEffect(film.catalogKey) { delay(420); url = film.image(true) }
     Box(modifier.background(Ink)) {
         // Keep the previous image until Coil decodes the next one.
         val context = LocalContext.current
         val painter = rememberAsyncImagePainter(remember(url) {
-            coil.request.ImageRequest.Builder(context).data(url).size(1280,720).build()
+            val width = (context.resources.displayMetrics.widthPixels * .78f).toInt().coerceIn(640,1280)
+            coil.request.ImageRequest.Builder(context).data(url).size(width,width*9/16).build()
         })
         var artwork by remember { mutableStateOf<androidx.compose.ui.graphics.painter.Painter?>(null) }
         LaunchedEffect(painter.state) {
@@ -182,16 +185,31 @@ internal fun Metadata(film: Film) {
 internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgress? = null,
                     watched: Boolean = false, wide: Boolean = false, focus: () -> Unit, open: () -> Unit) {
     val film = (item as? CatalogItem.Title)?.film
-    Card(onClick = open, modifier = modifier.onFocusChanged {
+    var focused by remember { mutableStateOf(false) }
+    // Keep the focus outline immediate. Only transform the card's drawing
+    // layer during the short zoom, without remeasuring its row.
+    val zoom = animateFloatAsState(if (focused) 1.035f else 1f,tween(90),label="Poster focus")
+    Card(onClick = open, modifier = modifier.graphicsLayer {
+        scaleX = zoom.value
+        scaleY = zoom.value
+    }.onFocusChanged {
+        focused = it.isFocused
         if (it.isFocused) focus()
     },
-        scale = CardDefaults.scale(focusedScale = 1.035f),
+        scale = CardDefaults.scale(focusedScale = 1f),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.5.dp,Color.White),
             shape = RoundedCornerShape(8.dp)))) {
         Box(Modifier.fillMaxSize().background(SurfaceTone),contentAlignment = Alignment.Center) {
             val url = if (wide) film?.image(true) else item.image
             if (!wide && film != null) Copy(item.name,14,lines=3,modifier=Modifier.padding(8.dp))
-            AsyncImage(url,item.name,Modifier.fillMaxSize(),contentScale = ContentScale.Crop)
+            val context = LocalContext.current
+            val artwork = remember(context,url,wide) {
+                val width = (context.resources.displayMetrics.widthPixels / if (wide) 4 else 7)
+                    .coerceIn(120,if (wide) 640 else 342)
+                coil.request.ImageRequest.Builder(context).data(url)
+                    .size(width,if (wide) width*9/16 else width*3/2).build()
+            }
+            AsyncImage(artwork,item.name,Modifier.fillMaxSize(),contentScale = ContentScale.Crop)
             if (wide || item is CatalogItem.Person) {
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(.25f to Color.Transparent,1f to Color.Black.copy(.94f)))
                     .padding(11.dp),verticalArrangement=Arrangement.Bottom) {

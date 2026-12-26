@@ -95,7 +95,10 @@ fun StreamPlayer(url: String, exit: () -> Unit) {
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             post { requestFocus() }
         }
-    }, modifier = Modifier.fillMaxSize())
+    }, modifier = Modifier.fillMaxSize(), onReset = null, onRelease = {
+        it.keepScreenOn = false
+        it.player = null
+    })
 }
 
 private val PauseIcon = ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {

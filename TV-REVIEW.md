@@ -1,6 +1,45 @@
 # Streambert TV review
 
-## Local 1.0.4-preview — Build 31
+## Local 1.0.5-preview — Build 32
+
+- Cold-start several times with the network available. The first banner, poster focus
+  and visible row should agree even if the Home feeds arrive out of order. Hold Left
+  or Right, change rows, open details and press Back. Check Search and Live Discover.
+- Home waits for focus to settle before downloading banner art and logos. The image
+  cache scales with the device's memory class. On a low-memory device check that
+  artwork reloads after returning from standby.
+- Open several episodes of a single season and try Next, Previous and resume. Details,
+  seasons, episodes, logos and related titles have separate bounded caches per client.
+  Concurrent requests for the same key share a fetch. Errors are not cached.
+- History and Watched are built in one background pass. Confirm a recently started
+  episode can appear in History while a completed one remains in Watched.
+- On a network media error during playback, the player attempts one reload at the
+  confirmed position before normal fallback. Test Home and resume, rapid source
+  switches and repeated exits. Verify sound stops when leaving the player.
+- To compare rendering, focus the first Trending movies poster in the emulator,
+  set ANDROID_HOME and run `scripts/Measure-TvNavigation.ps1 -Serial emulator-5582`.
+  The script sends six Right presses and six Left presses per run. Compare cold
+  and repeated runs separately. Frame times do not measure remote input latency.
+
+### Local Android 10 TV emulator measurements
+
+The same six-right, six-left sequence ran three times per signed build on the
+first Trending movies poster at 1080p with software rendering. A separate Build
+31 run that started on the navigation bar was excluded.
+
+| Build | Frame time p95, ms | App PSS, KiB |
+| --- | --- | --- |
+| 31 | 19, 18, 12 | 74652, 84104, 78044 |
+| 32 | 11, 9, 10 | 86730, 82626, 82411 |
+
+Build 32 trades some graphics memory for smoother navigation. It shortens the
+focus animation and caches the Home backdrop layer on non-low-RAM devices up
+to 1080p. These short runs do not establish physical TV or long-session performance.
+An isolated player test simulated a media network error after seven seconds and
+confirmed playback advanced from the restored position. Six WebViews were released
+after detaching, with zero reported by Android after the final exit.
+
+## 1.0.4-preview — Build 31
 
 - Open Discover. Choose Genres, press OK on Action, then highlight Adventure. After
   350 ms the Preview heading should show both. OK keeps the genre. OK again removes

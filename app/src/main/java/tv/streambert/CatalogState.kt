@@ -21,6 +21,13 @@ internal data class Listing(val source: Shelf, val filters: Filters = Filters(),
 internal data class CatalogPage(val items: List<CatalogItem>, val more: Boolean, val total: Int? = null)
 
 internal class CatalogFeed {
+    private val seen = hashSetOf<String>()
+    private companion object {
+        // All search terms share this limit, including requests winding down
+        // after the user has typed the next character.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val io = Dispatchers.IO.limitedParallelism(2)
+    }
     var items by mutableStateOf(emptyList<CatalogItem>())
         private set
     var next by mutableIntStateOf(1)
@@ -37,12 +44,15 @@ internal class CatalogFeed {
         loading = true
         error = ""
         try {
-            val result = withContext(Dispatchers.IO) { fetch(next) }
-            items = (items + result.items).distinctBy { it.key }
+            val page = next
+            val result = runInterruptible(io) { fetch(page) }
+            currentCoroutineContext().ensureActive()
+            items = items + result.items.filter { seen.add(it.key) }
             more = result.more && next < 500
             next++
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             error = friendlyError(e)
         } finally { loading = false }
     }
@@ -79,8 +89,9 @@ internal class CatalogNav {
     val homeKeys = mutableStateMapOf<Shelf,String>()
     fun homeIndex(row: Shelf?, titles: List<Film>): Int {
         val key = homeKeys[row]
-        val current = titles.indexOfFirst { it.catalogKey == key }
-        return if (current >= 0) current else (positions[row] ?: 0).coerceIn(0,titles.lastIndex.coerceAtLeast(0))
+        val index = (positions[row] ?: 0).coerceIn(0,titles.lastIndex.coerceAtLeast(0))
+        if (key == null || titles.getOrNull(index)?.catalogKey == key) return index
+        return titles.indexOfFirst { it.catalogKey == key }.takeIf { it >= 0 } ?: index
     }
     val selected = mutableStateMapOf<String,String>()
     val source get() = expanded ?: when(tab) {

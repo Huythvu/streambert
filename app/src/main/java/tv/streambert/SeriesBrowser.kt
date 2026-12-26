@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
 @Composable
 fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchProgress>,
                   saved: Boolean, toggleSaved: () -> Unit, favorite: Boolean, toggleFavorite: () -> Unit,
-                  related: () -> Unit, historyStore: WatchHistory, close: () -> Unit, openTitle: (Film) -> Unit, open: (Episode) -> Unit) {
+                  related: () -> Unit, watchedKeys: Set<String>, close: () -> Unit, openTitle: (Film) -> Unit, open: (Episode) -> Unit) {
     var seasons by remember { mutableStateOf(emptyList<Season>()) }
     var season by remember { mutableStateOf<Int?>(null) }
     var episodes by remember { mutableStateOf(emptyList<Episode>()) }
@@ -119,7 +119,7 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
                     verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     itemsIndexed(episodes, key = { _, e -> e.code }) { i, e ->
                         val progress = resume[e.code]
-                        val watched = remember(e.code) { historyStore.isWatched(show.copy(episode = e)) }
+                        val watched = remember(show.id,e.code) { show.copy(episode = e).key } in watchedKeys
                         Card(onClick = { if (!e.upcoming) open(e) },
                             modifier = Modifier.fillMaxWidth().then(if (i == index) Modifier.focusRequester(first) else Modifier),
                             scale = CardDefaults.scale(focusedScale = 1.02f),

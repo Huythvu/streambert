@@ -129,6 +129,12 @@ private fun fetch(path: String, token: String): String {
 }
 
 class Tmdb(private val token: String, private val get: (String, String) -> String = ::fetch) {
+    // Per client, so replacing credentials also discards all cached responses.
+    private val detailCache = MetadataCache<String,TitleDetails>(48,600_000)
+    private val seasonCache = MetadataCache<Int,List<Season>>(16,300_000)
+    private val episodeCache = MetadataCache<Pair<Int,Int>,List<Episode>>(8,300_000)
+    private val relatedCache = MetadataCache<String,List<Film>>(8,300_000)
+    private val logos = MetadataCache<String,String?>(100,1_800_000)
     internal fun imdbId(film: Film): String? {
         film.imdbId?.takeIf { it.matches(IMDB_ID) }?.let { return it }
         val type = if (film.series) "tv" else "movie"
@@ -136,13 +142,7 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
             .optString("imdb_id").takeIf { it.matches(IMDB_ID) }
     }
 
-    private val logos = object : LinkedHashMap<String, String?>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>) = size > 100
-    }
-
-    internal fun logo(film: Film): String? {
-        val key = film.catalogKey
-        synchronized(logos) { if (key in logos) return logos[key] }
+    internal fun logo(film: Film): String? = logos.get(film.catalogKey) {
         val kind = if (film.series) "tv" else "movie"
         val images = JSONObject(get("$kind/${film.id}/images?include_image_language=en,null", token))
             .getJSONArray("logos")
@@ -150,9 +150,7 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
             .filter { it.optString("file_path").matches(Regex("/[a-zA-Z0-9_-]+\\.png")) }
             .sortedByDescending { it.optString("iso_639_1") == "en" }
             .firstOrNull()?.getString("file_path")
-        val url = path?.let { "https://image.tmdb.org/t/p/w500$it" }
-        synchronized(logos) { logos[key] = url }
-        return url
+        path?.let { "https://image.tmdb.org/t/p/w500$it" }
     }
 
     fun movies(shelf: Shelf, query: String = ""): List<Film> {
@@ -211,9 +209,9 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
         }
     }
 
-    fun related(film: Film): List<Film> {
+    fun related(film: Film): List<Film> = relatedCache.get(film.catalogKey) {
         val path = (if (film.series) "tv" else "movie") + "/" + film.id
-        return titles("$path/recommendations?language=en-US", film.series)
+        titles("$path/recommendations?language=en-US", film.series)
             .ifEmpty { titles("$path/similar?language=en-US", film.series) }
             .filterNot { it.id == film.id }
     }
@@ -235,10 +233,10 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
         } }.distinctBy { it.catalogKey }
     }
 
-    internal fun details(film: Film): TitleDetails {
+    internal fun details(film: Film): TitleDetails = detailCache.get(film.catalogKey) {
         val type = if (film.series) "tv" else "movie"
         val path = "$type/${film.id}?language=en-US&append_to_response=credits,videos"
-        return TitleDetails.read(JSONObject(get(path, token)))
+        TitleDetails.read(JSONObject(get(path, token)))
     }
 
     internal fun works(item: Credit): List<Film> {
@@ -252,10 +250,10 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
             .mapNotNull { Film.read(it) }.distinctBy { it.catalogKey }.take(100)
     }
 
-    fun seasons(id: Int): List<Season> {
+    fun seasons(id: Int): List<Season> = seasonCache.get(id) {
         require(id > 0)
         val list = JSONObject(get("tv/$id?language=en-US", token)).getJSONArray("seasons")
-        return (0 until list.length()).mapNotNull {
+        (0 until list.length()).mapNotNull {
             val item = list.optJSONObject(it) ?: return@mapNotNull null
             val n = item.optInt("season_number", -1)
             if (n < 0 || item.optInt("episode_count", 1) == 0) return@mapNotNull null
@@ -263,10 +261,10 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
         }.distinctBy { it.number }.sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }
     }
 
-    fun episodes(id: Int, season: Int): List<Episode> {
+    fun episodes(id: Int, season: Int): List<Episode> = episodeCache.get(id to season) {
         require(id > 0 && season >= 0)
         val list = JSONObject(get("tv/$id/season/$season?language=en-US", token)).getJSONArray("episodes")
-        return (0 until list.length()).mapNotNull {
+        (0 until list.length()).mapNotNull {
             val item = list.optJSONObject(it) ?: return@mapNotNull null
             val n = item.optInt("episode_number")
             if (n <= 0 || item.optInt("season_number", season) != season) return@mapNotNull null

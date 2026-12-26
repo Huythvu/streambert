@@ -73,10 +73,13 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         favorites.all.values.mapNotNull { raw -> runCatching { Film.read(JSONObject(raw as String)) }.getOrNull() }
             .sortedBy { it.name }
     }
-    val journal = remember(libraryVersion) { history.entries() }
-    val watchlist = remember(saved.values.toList()) { saved.values.sortedBy { it.name } }
-    val watchedTitles = remember(libraryVersion) { history.entries(true) }
-    val watchedKeys = remember(watchedTitles) { watchedTitles.mapTo(mutableSetOf()) { it.catalogKey } }
+    val library by produceState(LibraryHistory(),history,libraryVersion) {
+        value = withContext(Dispatchers.Default) { history.snapshot() }
+    }
+    val journal = library.recent
+    val watchlist by remember { derivedStateOf { saved.values.sortedBy { it.name } } }
+    val watchedTitles = library.watched
+    val watchedKeys = library.watchedKeys
     val continuing = remember(recent,libraryVersion) { history.continuing(recent) }
     val local = mapOf(Shelf.SAVED to watchlist, Shelf.FAVORITES to liked,
         Shelf.CONTINUE to continuing,
@@ -263,7 +266,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         BackHandler { close() }
         if (movie.series && episode == null) {
             val last = continuing.firstOrNull { it.catalogKey == movie.catalogKey }?.episode
-            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { recommendations(movie) }, history, ::close, ::openTitle) {
+            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { recommendations(movie) }, watchedKeys, ::close, ::openTitle) {
                 selectedEpisode = it
                 detail = movie.copy(episode = it)
             }
@@ -352,7 +355,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                         else -> titles
                     }.map { CatalogItem.Title(it) }
                 }
-                GridScreen(api,nav,items,feed,::load,history,progressByKey,queries,{
+                GridScreen(api,nav,items,feed,::load,watchedKeys,progressByKey,queries,{
                     searches.edit().clear().apply()
                     queries = emptyList()
                 },{ dialog = "clear" }) { item ->
@@ -381,5 +384,15 @@ private fun HomeBackdrop(nav: CatalogNav, rows: Map<Shelf,List<Film>>) {
     val row = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
     val titles = rows[row] ?: return
     val hero = titles.getOrNull(nav.homeIndex(row,titles)) ?: return
-    ArtBackdrop(hero,Modifier.fillMaxWidth().fillMaxHeight(.69f))
+    // Reuse the composed artwork and gradients while the foreground scrolls.
+    val context = LocalContext.current
+    val cacheLayer = remember(context) {
+        val display = context.resources.displayMetrics
+        display.widthPixels.toLong() * display.heightPixels <= 1920L * 1080 &&
+            !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+    }
+    val area = Modifier.fillMaxWidth().fillMaxHeight(.69f)
+    ArtBackdrop(hero,if (cacheLayer) area.graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+    } else area)
 }
