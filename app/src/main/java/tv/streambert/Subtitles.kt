@@ -140,10 +140,10 @@ internal fun captionChoice(tracks: List<CaptionTrack>, preference: String?): Int
     // Keep an explicitly selected translation when several tracks share a language.
     tracks.firstOrNull { it.active && it.preference == preference }?.let { return it.index }
     tracks.firstOrNull { it.preference == preference }?.let { return it.index }
-    val language = Locale.forLanguageTag(preference).language
+    val language = Locale.forLanguageTag(languageKey(preference)).language
     if (language.isBlank()) return null
     return tracks.firstOrNull {
-        Locale.forLanguageTag(it.language).language == language ||
+        languageKey(it.language) == language || Locale.forLanguageTag(it.language).language == language ||
             it.title.equals(Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH), true)
     }?.index
 }

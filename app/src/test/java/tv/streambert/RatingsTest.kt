@@ -10,6 +10,7 @@ class RatingsTest {
     private val movie = Film(157336,"Interstellar","2014","",null,null,8.4)
     private val anime = Film(1429,"Attack on Titan","2013","",null,null,8.6,true,anime=true)
     private val api = Tmdb("sample") { path, _ ->
+        if (path == "tv/1429/external_ids") return@Tmdb "{}"
         assertEquals("movie/157336/external_ids",path)
         """{"imdb_id":"tt0816692"}"""
     }

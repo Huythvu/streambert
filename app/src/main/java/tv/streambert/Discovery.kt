@@ -26,7 +26,7 @@ fun LiveCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(profiles.getBoolean("chooser", false)) }
     key(profile) {
         val scope = rememberCoroutineScope()
-        val ratings = remember(api) { Ratings(RatingLookup(api), scope) }
+        val ratings = remember(api) { Ratings(RatingLookup(api), scope, RatingCache.shared(context)) }
         CompositionLocalProvider(LocalRatings provides ratings) {
             BrowseCatalog(api, first, settings, { choosing = true })
         }
@@ -75,9 +75,12 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     }
     val journal = remember(libraryVersion) { history.entries() }
     val watchlist = remember(saved.values.toList()) { saved.values.sortedBy { it.name } }
+    val watchedTitles = remember(libraryVersion) { history.entries(true) }
+    val watchedKeys = remember(watchedTitles) { watchedTitles.mapTo(mutableSetOf()) { it.catalogKey } }
+    val continuing = remember(recent,libraryVersion) { history.continuing(recent) }
     val local = mapOf(Shelf.SAVED to watchlist, Shelf.FAVORITES to liked,
-        Shelf.CONTINUE to recent.distinctBy { it.film.catalogKey }.map { it.film },
-        Shelf.HISTORY to journal, Shelf.WATCHED to remember(libraryVersion) { history.entries(true) })
+        Shelf.CONTINUE to continuing,
+        Shelf.HISTORY to journal, Shelf.WATCHED to watchedTitles)
     LoadHome(api,home,journal,liked,watchlist,enabled)
     val rows = homeShelves.filter { it in enabled }.associateWith {
         local[it] ?: home.rows[it].orEmpty()
@@ -212,14 +215,19 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         }
         if (confirmNext && next != null) {
             val following = next!!
-            UpNext(movie, following, { advance(true) }, { confirmNext = false; advance(false) })
+            val resume = progressByKey[movie.copy(episode = following).key]?.position ?: 0
+            UpNext(movie, following, autoplay, resume, { advance(true) }, { confirmNext = false; advance(false) })
             return
         }
         if (playing) {
             key(movie.key) { ProviderPlayer(movie, preferred, startAt, history,
                 previous = if (previous != null) ({ advance(true, previous) }) else null,
                 next = if (next != null) ({ advance(true) }) else null,
-                ended = { if (next != null && autoplay) { stop(); confirmNext = true } else if (next != null) advance(false) else stop() }, onSwitch = {
+                ended = {
+                    if (episode != null) history.queueNext(movie, next)
+                    stop()
+                    confirmNext = next != null
+                }, onSwitch = {
                 stop()
                 switching = true
                 picking = true
@@ -256,7 +264,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         }
         BackHandler { close() }
         if (movie.series && episode == null) {
-            val last = recent.firstOrNull { it.film.catalogKey == movie.catalogKey }?.film?.episode
+            val last = continuing.firstOrNull { it.catalogKey == movie.catalogKey }?.episode
             SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { recommendations(movie) }, history, ::close, ::openTitle) {
                 selectedEpisode = it
                 detail = movie.copy(episode = it)
@@ -313,9 +321,10 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 detail = null
             }
             if (next != null) Action("Next episode   " + next!!.code, Icons.Default.PlayArrow) { advance(true) }
-            if (progress != null) Action("Remove from Continue Watching", Icons.Default.Close) {
+            if (progress != null || continuing.any { it.key == movie.key }) Action("Remove from Continue Watching", Icons.Default.Close) {
                 back.requestFocus()
                 history.remove(movie)
+                libraryVersion++
                 recent = history.read()
             }
         }
@@ -328,14 +337,12 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     LaunchedEffect(nav.tab,nav.expanded) {
         if (browsingHome && rows.isEmpty()) anchor.requestFocus()
     }
-    val focusedRow = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
-    val hero = rows[focusedRow]?.let { it.getOrNull(nav.homeIndex(focusedRow,it)) }
     Box(Modifier.fillMaxSize().background(Ink)) {
-        if (browsingHome && hero != null) ArtBackdrop(hero,Modifier.fillMaxWidth().fillMaxHeight(.69f))
+        if (browsingHome) HomeBackdrop(nav, rows)
         Column(Modifier.fillMaxSize()) {
             Masthead(nav,anchor,profiles) { dialog = "settings" }
             if (browsingHome) {
-                HomeScreen(api,nav,home,rows,progressByKey,history) { detail = it }
+                HomeScreen(api,nav,home,rows,progressByKey,watchedKeys) { detail = it }
             } else {
                 val items = if (feed != null) feed.items else {
                     val titles = local[source] ?: rows[source].orEmpty()
@@ -367,4 +374,12 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             }
         }
     }
+}
+
+@Composable
+private fun HomeBackdrop(nav: CatalogNav, rows: Map<Shelf,List<Film>>) {
+    val row = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
+    val titles = rows[row] ?: return
+    val hero = titles.getOrNull(nav.homeIndex(row,titles)) ?: return
+    ArtBackdrop(hero,Modifier.fillMaxWidth().fillMaxHeight(.69f))
 }

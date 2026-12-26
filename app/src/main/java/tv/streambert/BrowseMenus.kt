@@ -115,7 +115,7 @@ internal fun DiscoverMenu(api: Tmdb, current: Filters, field: Int, close: () -> 
 }
 
 @Composable
-internal fun UpNext(show: Film, episode: Episode, start: () -> Unit, cancel: () -> Unit) {
+internal fun UpNext(show: Film, episode: Episode, autoplay: Boolean, resume: Int, start: () -> Unit, cancel: () -> Unit) {
     val focus = remember { FocusRequester() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var remaining by remember { mutableIntStateOf(10) }
@@ -130,7 +130,7 @@ internal fun UpNext(show: Film, episode: Episode, start: () -> Unit, cancel: () 
     BackHandler { finish(cancel) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(playFocused) {
-        while (playFocused && remaining > 0 && !decided) {
+        while (autoplay && playFocused && remaining > 0 && !decided) {
             delay(1000)
             if (playFocused && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 remaining--
@@ -152,13 +152,15 @@ internal fun UpNext(show: Film, episode: Episode, start: () -> Unit, cancel: () 
                 episode.runtime.takeIf { it > 0 }?.let { "$it min" }).joinToString("   ·   "),15,Muted)
             if (episode.overview.isNotBlank()) Copy(episode.overview,16,lines=3)
             Spacer(Modifier.height(5.dp))
-            Copy(if (playFocused) "Playing in $remaining s" else "Autoplay paused",14,Muted)
-            val fraction by androidx.compose.animation.core.animateFloatAsState(remaining / 10f,label="Next episode")
-            Progress(fraction)
+            if (resume > 0) Copy("Resume at " + clock(resume),14,Muted)
+            if (autoplay) {
+                Copy(if (playFocused) "Playing in $remaining s" else "Autoplay paused",14,Muted)
+                Progress(remaining / 10f)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Action("Play now", Icons.Default.PlayArrow, Modifier.focusRequester(focus)
+                Action(if (resume > 0) "Resume" else "Play now", Icons.Default.PlayArrow, Modifier.focusRequester(focus)
                     .onFocusChanged { playFocused = it.isFocused }) { finish(play) }
-                Action("Cancel", Icons.Default.Close) { finish(cancel) }
+                Action("Episode details", Icons.Default.Close) { finish(cancel) }
             }
         }
     }

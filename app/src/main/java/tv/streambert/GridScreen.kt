@@ -134,7 +134,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
         .onPreviewKeyEvent {
             if (!search) return@onPreviewKeyEvent false
             val query = searchKey(nav.query,it.nativeKeyEvent) ?: return@onPreviewKeyEvent false
-            first.requestFocus()
+            if (inGrid) first.requestFocus()
             nav.type(query)
             true
         },verticalArrangement=Arrangement.spacedBy(12.dp)) {

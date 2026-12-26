@@ -65,6 +65,7 @@ internal class CatalogNav {
     var sorting by mutableIntStateOf(0)
     var filters by mutableStateOf(Filters())
     var query by mutableStateOf("")
+    var searchKeyFocus by mutableStateOf('A')
     var kind by mutableStateOf(SearchKind.ALL)
     var expanded by mutableStateOf<Shelf?>(null)
     var person by mutableStateOf<Credit?>(null)

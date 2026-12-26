@@ -1,6 +1,25 @@
 # Streambert TV review
 
-## Local 1.0.2-preview — Build 29
+## Local 1.0.3-preview — Build 30
+
+- Check the red Streambert mark and name in the TV app drawer. On Search, enter the same
+  letter twice and wait for results after each press. Focus should stay on that letter.
+- Home mounts rows on demand. Move through several rows, open details and press Back.
+  Cards retain episode, watched and progress indicators. Scores appear on banners and details.
+- Anime tries AniList, then IMDb via Cinemeta, then TMDB. Other titles try IMDb then TMDB.
+  No score appears before release. Public ratings use up to 100 memory entries and 2,000 SQLite
+  rows shared across profiles. First-choice scores refresh after a day for recent releases
+  or seven days for older titles. Network failures retain the previous score when available.
+- Choose Audio in profile settings or Audio track in the Vidrift player. Try Japanese audio
+  with English captions, then another episode. Languages depend on the stream. Check CC Off,
+  size and color across restarts. A missed resume seek retries twice before timing out.
+- Finish an episode. Check Continue Watching for the next available unwatched episode.
+  Up Next offers Play or Resume and episode details. The ten-second countdown runs only
+  with autoplay enabled, the app in front and the play action focused.
+- Embedded players filter known advertising and tracking hosts from the desktop list.
+  Test video, subtitles and seeks on each source. Same-host and in-video ads can remain.
+
+## 1.0.2-preview — Build 29
 
 - On Vidrift, change subtitle size, color and background. Skip ten seconds in each direction
   with the controls hidden and check that captions stay near the bottom.

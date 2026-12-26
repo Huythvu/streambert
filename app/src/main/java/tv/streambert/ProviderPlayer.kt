@@ -199,6 +199,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var useFile by session.useFile
     val preferences = remember { context.personal("player_settings") }
     var preference by remember { mutableStateOf(preferences.getString("captions", null)) }
+    var audioPreference by remember { mutableStateOf(preferences.getString("audio", null)) }
+    var streamChange by remember { mutableIntStateOf(0) }
     var phone by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var offset by session.offset
@@ -227,6 +229,29 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     LaunchedEffect(started, speed, streamRevision) {
         if (started) browser.control("v.playbackRate=$speed")
     }
+    // A provider can populate its audio menu after the first frames. Stop as soon
+    // as a matching track is active, or if the viewer takes over the menu.
+    LaunchedEffect(started, active, streamChange, audioPreference, menu == Tool.AUDIO || menu == Tool.STREAM) {
+        val wanted = audioPreference ?: return@LaunchedEffect
+        if (!started || !active || provider != MovieProvider.VIDRIFT ||
+            menu == Tool.AUDIO || menu == Tool.STREAM) return@LaunchedEffect
+        repeat(4) {
+            delay(if (it == 0) 400L else 1500L)
+            val raw = withTimeoutOrNull(1200L) {
+                suspendCancellableCoroutine<String?> { cont ->
+                    browser.evaluateJavascript(streamMenuScript(true)) { cont.resumeWith(Result.success(it)) }
+                }
+            }
+            val options = streamOptions(raw)
+            if (options.any { it.selected && languageKey(it.label) == languageKey(wanted) }) return@LaunchedEffect
+            val choice = preferredAudio(options, wanted) ?: return@repeat
+            if (!live || menu == Tool.AUDIO || menu == Tool.STREAM) return@LaunchedEffect
+            browser.evaluateJavascript(streamMenuScript(true,choice), null)
+            delay(1600)
+            streamRevision++
+            return@LaunchedEffect
+        }
+    }
     LaunchedEffect(started, preference, useFile, menu == Tool.CC, streamRevision) {
         if (!started || menu == Tool.CC) return@LaunchedEffect
         repeat(6) {
@@ -246,7 +271,8 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         if (live && menu != Tool.CC) tracks = parseTracks(it)
                     }
                 }
-                if (choice != null || preference == null) return@LaunchedEffect
+                if (preference == null && !useFile || choice == -1 && found.none { it.active } ||
+                    found.any { it.active && it.index == choice }) return@LaunchedEffect
             }
             delay(1800)
         }
@@ -390,16 +416,22 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 }
                 val item = menu
                 val choice = cursor
+                val label = streamChoices.getOrNull(choice)?.label ?: return
                 save()
                 browser.evaluateJavascript(streamMenuScript(item == Tool.AUDIO, choice)) { raw ->
                     if (live && menu == item) {
                         if (streamOptions(raw).isEmpty()) {
                             notice = "This menu changed. Reopen it and try again."
                         } else {
+                            if (item == Tool.AUDIO) {
+                                audioPreference = languageKey(label)
+                                preferences.edit().putString("audio", audioPreference).apply()
+                            }
                             closePanel()
                             tracker.userSeek()
                             scope.launch {
                                 delay(1600)
+                                if (item == Tool.STREAM) streamChange++
                                 streamRevision++
                             }
                         }
@@ -639,11 +671,19 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     }
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                        val uri = request.url
+                        val host = uri.host
+                        if (!PlayerBlocklist.blocks(host, if (host == "yt3.ggpht.com") uri.path else null)) return null
+                        return WebResourceResponse("text/plain", "utf-8", 204, "No Content",
+                            emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
                     override fun onPageCommitVisible(view: WebView, url: String) {
                         if (live) view.control("void 0")
                     }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                        request.url.scheme != "https" || (request.isForMainFrame &&
+                        request.url.scheme != "https" || PlayerBlocklist.blocks(request.url.host, request.url.path) ||
+                            (request.isForMainFrame &&
                             !provider.allowsNavigation(request.url.toString(), movie.id, movie.episode))
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -657,7 +697,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         return true
                     }
                 }
-                loadUrl(provider.playerUrl(movie.id, movie.episode, preference))
+                loadUrl(provider.playerUrl(movie.id, movie.episode, preference?.let(::languageKey)))
                 post { if (live) requestFocus() }
             }
         })

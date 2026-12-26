@@ -107,21 +107,21 @@ internal fun LoadHome(api: Tmdb, home: HomeData, history: List<Film>, liked: Lis
 
 @Composable
 internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
-                       recent: Map<String,WatchProgress>, history: WatchHistory, open: (Film) -> Unit) {
+                       recent: Map<String,WatchProgress>, watched: Set<String>, open: (Film) -> Unit) {
     val source = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
     val titles = rows[source].orEmpty()
     val index = nav.homeIndex(source,titles)
     val film = titles.getOrNull(index)
     val focus = remember { FocusRequester() }
-    val scroll = rememberScrollState()
+    val rowIndex = rows.keys.indexOf(source).coerceAtLeast(0)
+    val scroll = rememberLazyListState(rowIndex)
     val scope = rememberCoroutineScope()
     var restore by remember { mutableStateOf(true) }
-    LaunchedEffect(film != null) {
-        if (film != null && restore) {
-            withFrameNanos { }
-            focus.requestFocus()
-            restore = false
-        }
+    // A faster optional feed can arrive before Trending. Keep the focused row
+    // visible if other rows are inserted above it during startup.
+    LaunchedEffect(rowIndex) {
+        if (source != null && (restore || scroll.layoutInfo.visibleItemsInfo.none { it.index == rowIndex }))
+            scroll.scrollToItem(rowIndex)
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth(.56f).height(198.dp).padding(start=37.dp,bottom=12.dp),
@@ -145,9 +145,10 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
         if (rows.isEmpty() && home.failure.isEmpty()) {
             Box(Modifier.padding(horizontal=30.dp)) { PosterSkeletons(7) }
         }
-        Column(Modifier.weight(1f).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            rows.forEach { (row,items) ->
-                key(row) {
+        LazyColumn(Modifier.weight(1f),state=scroll,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            items(rows.keys.toList(), key = { it.name }) { row ->
+                val items = rows.getValue(row)
+                Column {
                     val wide = row == Shelf.CONTINUE
                     val position = nav.homeIndex(row,items)
                     val state = rememberLazyListState(if (row == source) (position-2).coerceAtLeast(0) else 0)
@@ -163,13 +164,22 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
                         contentPadding=PaddingValues(horizontal=37.dp,vertical=8.dp),
                         horizontalArrangement=Arrangement.spacedBy(13.dp)) {
                         itemsIndexed(items,key={ _, item -> item.key }) { i, item ->
+                            // Lazy rows may mount several frames after the catalog arrives.
+                            // Request focus only while the matching card is attached.
+                            if (restore && row == source && i == index) LaunchedEffect(item.key,rowIndex) {
+                                if (source != Shelf.CONTINUE && Shelf.WEEK !in rows && home.failure.isEmpty())
+                                    delay(600)
+                                withFrameNanos { }
+                                focus.requestFocus()
+                                restore = false
+                            }
                             Poster(CatalogItem.Title(item),Modifier.size(width.dp,height.dp)
                                 .then(if (row == source && i == index) Modifier.focusRequester(focus) else Modifier),
-                                recent[item.key], !item.series && history.isWatched(item), wide, focus={
+                                recent[item.key], !item.series && item.catalogKey in watched, wide, focus={
                                     nav.homeSource = row
                                     nav.positions[row] = i
                                     nav.homeKeys[row] = item.catalogKey
-                                    if (row == rows.keys.first()) scope.launch { scroll.scrollTo(0) }
+                                    if (row == rows.keys.first() && scroll.canScrollBackward) scope.launch { scroll.scrollToItem(0) }
                                 }) { open(item) }
                         }
                         item { Chip("See all  ›", Modifier.size(width.dp,height.dp)) { nav.expanded = row } }

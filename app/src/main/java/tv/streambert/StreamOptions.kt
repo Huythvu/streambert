@@ -50,3 +50,18 @@ internal fun streamMenuScript(audio: Boolean, pick: Int? = null): String {
     })()
     """
 }
+
+// Compare language names and tags locally. Never send provider labels back as script.
+internal fun languageKey(value: String): String {
+    val lower = value.trim().lowercase(java.util.Locale.ROOT)
+    val base = lower.substringBefore('-')
+    return subtitleLanguages.entries.firstOrNull {
+        it.key == base || it.value.equals(lower, true)
+    }?.key ?: lower
+}
+
+internal fun preferredAudio(options: List<StreamOption>, preference: String): Int? {
+    val key = languageKey(preference)
+    if (key.isBlank() || options.any { it.selected && languageKey(it.label) == key }) return null
+    return options.indices.singleOrNull { languageKey(options[it].label) == key }
+}

@@ -129,7 +129,7 @@ internal fun TitleMark(api: Tmdb, film: Film, height: Int, size: Int) = key(film
 @Composable
 internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf(film.image(true)) }
-    LaunchedEffect(film.catalogKey) { delay(125); url = film.image(true) }
+    LaunchedEffect(film.catalogKey) { delay(240); url = film.image(true) }
     Box(modifier.background(Ink)) {
         // Keep the previous image until Coil decodes the next one.
         val context = LocalContext.current
@@ -145,7 +145,7 @@ internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
             }
         }
         Crossfade(artwork,Modifier.fillMaxHeight().fillMaxWidth(.78f).align(Alignment.CenterEnd),
-            animationSpec=tween(300),label="Backdrop") { image ->
+            animationSpec=tween(150),label="Backdrop") { image ->
             if (image != null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
@@ -170,10 +170,10 @@ private val Rating.color get() = when (source) {
 @Composable
 internal fun Metadata(film: Film) {
     Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScoreLabel(film)
         if (film.year.isNotBlank()) Copy(film.year,14,Muted)
         Copy(film.episode?.code ?: if (film.series) "TV series" else "Movie",13,Color.White,
             modifier = Modifier.background(Color.White.copy(.13f),RoundedCornerShape(4.dp)).padding(horizontal=7.dp,vertical=2.dp))
+        ScoreLabel(film)
         film.episode?.runtime?.takeIf { it > 0 }?.let { Copy("$it min",13,Muted) }
     }
 }
@@ -182,9 +182,7 @@ internal fun Metadata(film: Film) {
 internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgress? = null,
                     watched: Boolean = false, wide: Boolean = false, focus: () -> Unit, open: () -> Unit) {
     val film = (item as? CatalogItem.Title)?.film
-    var focused by remember { mutableStateOf(false) }
     Card(onClick = open, modifier = modifier.onFocusChanged {
-        focused = it.isFocused
         if (it.isFocused) focus()
     },
         scale = CardDefaults.scale(focusedScale = 1.035f),
@@ -198,18 +196,17 @@ internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgre
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(.25f to Color.Transparent,1f to Color.Black.copy(.94f)))
                     .padding(11.dp),verticalArrangement=Arrangement.Bottom) {
                     Copy(item.name,15,lines=2,weight=FontWeight.Bold)
+                    if (progress == null && wide && film?.episode != null) Copy("Up next   ·   " + film.episode.code,12,Muted)
                     if (progress != null) Copy(listOfNotNull(film?.episode?.code,"${progress.remainingMinutes} min left").joinToString("   ·   "),12,Muted)
                     if (item is CatalogItem.Person) Copy(item.role,12,Muted)
                 }
             } else if (film != null) {
-                val rating = if (film.episode == null && !watched) catalogRating(film,focused) else null
                 val badge = when {
                     film.episode != null -> (if (watched) "✓ " else "") + film.episode.code
                     watched -> "✓ Watched"
-                    rating != null -> rating.label
                     else -> ""
                 }
-                if (badge.isNotEmpty()) Copy(badge,11,rating?.color ?: Color.White,
+                if (badge.isNotEmpty()) Copy(badge,11,Color.White,
                     weight=FontWeight.Bold,modifier=Modifier.align(Alignment.TopStart).padding(6.dp)
                         .background(Ink.copy(.88f),RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=2.dp))
             }

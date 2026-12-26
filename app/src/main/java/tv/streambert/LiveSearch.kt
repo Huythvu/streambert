@@ -29,6 +29,8 @@ import androidx.compose.ui.input.key.*
 
 internal fun searchKey(text: String, key: KeyEvent): String? {
     if (key.action != KeyEvent.ACTION_DOWN || key.isCtrlPressed || key.isAltPressed || key.isMetaPressed) return null
+    if (key.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || key.keyCode == KeyEvent.KEYCODE_ENTER ||
+        key.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) return null
     if (key.keyCode == KeyEvent.KEYCODE_DEL) return text.dropLast(1)
     val symbol = key.unicodeChar
     if (symbol !in 32..65535 || symbol.toChar().isISOControl()) return null
@@ -61,7 +63,9 @@ internal fun SearchPad(nav: CatalogNav, queries: List<String>, clear: () -> Unit
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".chunked(6).forEach { line ->
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 line.forEach { ch ->
-                    Chip(ch.toString(),Modifier.weight(1f).then(if (ch=='A') Modifier.focusRequester(focus) else Modifier),
+                    Chip(ch.toString(),Modifier.weight(1f)
+                        .then(if (ch == nav.searchKeyFocus) Modifier.focusRequester(focus) else Modifier)
+                        .onFocusChanged { if (it.isFocused) nav.searchKeyFocus = ch },
                         size=15) { nav.type(nav.query + ch) }
                 }
             }

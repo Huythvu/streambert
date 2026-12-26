@@ -94,23 +94,37 @@ internal class RatingLookup(private val api: Tmdb,
     }
 }
 
-// Only focused titles fetch scores. All visible cards read from the same bounded session cache.
-internal class Ratings(private val lookup: RatingLookup, private val scope: CoroutineScope) {
-    private data class Entry(val rating: Rating?, val expires: Long)
-    private val entries = mutableStateMapOf<String, Entry>()
-    private val active = mutableSetOf<String>()
+// One visible banner or detail owns its lookup. Scrolling cancels queued work.
+internal class Ratings(private val lookup: RatingLookup, private val scope: CoroutineScope,
+                       private val disk: ScoreStore? = null,
+                       private val now: () -> Long = System::currentTimeMillis) {
+    private val entries = mutableStateMapOf<String, CachedScore>()
+    private val recent = LinkedHashSet<String>()
+    private val primed = mutableSetOf<String>()
     private val slots = Semaphore(2)
     private var nextAnime = 0L
+    private fun key(film: Film) = film.catalogKey + if (film.anime) ".anime" else ""
 
-    fun prime(entries: List<CatalogScore>) {
-        for ((film,score) in entries) {
-            if (!film.anime && score != null && film.released()) store(film.catalogKey,score)
+    fun prime(batch: List<CatalogScore>) {
+        for ((film,score) in batch) {
+            if (film.anime || score == null || !film.released()) continue
+            val id = key(film)
+            if (entries[id]?.rating?.source == RatingSource.IMDB || id !in entries && entries.size >= 100) continue
+            store(id, CachedScore(score, now() + film.ratingLifetime()))
+            primed.add(id)
         }
     }
 
-    private fun store(key: String, rating: Rating?) {
-        if (entries.size >= 256 && key !in entries) entries.remove(entries.minBy { it.value.expires }.key)
-        entries[key] = Entry(rating, System.currentTimeMillis() + if (rating == null) 120_000L else 3_600_000L)
+    private fun store(key: String, entry: CachedScore) {
+        recent.remove(key)
+        recent.add(key)
+        if (recent.size > 100) {
+            val oldest = recent.first()
+            recent.remove(oldest)
+            entries.remove(oldest)
+            primed.remove(oldest)
+        }
+        entries[key] = entry
     }
 
     private suspend fun <T> fetch(block: () -> T): T? = try {
@@ -120,44 +134,66 @@ internal class Ratings(private val lookup: RatingLookup, private val scope: Coro
         null
     }
 
-    fun load(film: Film) {
-        val key = film.catalogKey
-        if (!film.released() || (entries[key]?.expires ?: 0) > System.currentTimeMillis() ||
-            active.size >= 4 || !active.add(key)) return
-        scope.launch {
-            try {
-                slots.withPermit {
-                    if (!film.anime) {
-                        store(key, fetch { lookup.imdb(film) })
-                        return@withPermit
-                    }
-                    val start = maxOf(nextAnime, System.currentTimeMillis())
-                    nextAnime = start + 2200
-                    delay(start - System.currentTimeMillis())
-                    store(key, fetch { lookup.anime(film) })
-                }
-            } finally {
-                active.remove(key)
+    private val active = mutableMapOf<String, Job>()
+    fun load(film: Film): Job? {
+        if (!film.released()) return null
+        val key = key(film)
+        active[key]?.takeIf { it.isActive }?.let { return it }
+        val cached = entries[key]
+        if (cached != null) {
+            recent.remove(key)
+            recent.add(key)
+            if (cached.expires > now()) {
+                // Persist only catalog scores actually viewed, never entire feeds.
+                if (disk != null && primed.remove(key)) scope.launch { fetch { disk.write(key,cached,now()) } }
+                return null
             }
+            primed.remove(key)
         }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val prior = cached ?: fetch { disk?.read(key, now()) }
+            if (prior != null) {
+                store(key, prior)
+                if (prior.expires > now()) return@launch
+            }
+            if (film.anime) {
+                // Don't occupy a network slot while waiting for the AniList rate limit.
+                while (nextAnime > now()) delay((nextAnime - now()).coerceAtLeast(1))
+                nextAnime = now() + 2200
+            }
+            val anime = if (film.anime) slots.withPermit { fetch { lookup.anime(film) } } else null
+            val staleAnime = prior?.rating?.source == RatingSource.ANILIST
+            val result = anime ?: if (staleAnime) null else slots.withPermit { fetch { lookup.imdb(film) } }
+            if (key in primed) return@launch
+            val best = result ?: prior?.rating ?: film.rating.score(RatingSource.TMDB)
+            val lifetime = when {
+                result == null -> 120_000L
+                film.anime && anime == null -> 3_600_000L
+                else -> film.ratingLifetime()
+            }
+            val entry = CachedScore(best, now() + lifetime)
+            store(key, entry)
+            if (disk != null && result != null)
+                fetch { disk.write(key, entry, now()) }
+        }
+        active[key] = job
+        job.invokeOnCompletion { if (active[key] === job) active.remove(key) }
+        job.start()
+        return job
     }
 
-    fun current(film: Film): Rating? {
-        if (!film.released()) return null
-        return entries[film.catalogKey]?.rating ?: film.rating.score(RatingSource.TMDB)
-    }
+    fun current(film: Film): Rating? = if (film.released()) entries[key(film)]?.rating else null
 }
 
 internal val LocalRatings = staticCompositionLocalOf<Ratings> { error("Missing catalog ratings") }
 
 @Composable
-internal fun catalogRating(film: Film, focused: Boolean = true): Rating? {
+internal fun catalogRating(film: Film): Rating? {
     val ratings = LocalRatings.current
-    LaunchedEffect(film.catalogKey, focused, ratings) {
-        if (focused) {
-            delay(550)
-            ratings.load(film)
-        }
+    LaunchedEffect(film.catalogKey, film.anime, ratings) {
+        delay(220)
+        val job = ratings.load(film)
+        try { job?.join() } finally { job?.cancel() }
     }
     return ratings.current(film)
 }

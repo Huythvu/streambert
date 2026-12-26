@@ -58,7 +58,7 @@ class WatchProgressTest {
     @Test fun failedSeekNeverOverwritesCheckpoint() {
         val t = PlaybackTracker(600)
         assertEquals(SEEK, t.tick(sample(1)))
-        repeat(23) { assertEquals(WAIT, t.tick(sample(it + 2))) }
+        repeat(23) { assertEquals(if (it == 4 || it == 9) SEEK else WAIT, t.tick(sample(it + 2))) }
         assertEquals(TIMEOUT, t.tick(sample(25)))
         assertFalse(t.started)
         assertEquals(600, t.position)
