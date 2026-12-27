@@ -16,7 +16,7 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
     val profiles = remember { context.getSharedPreferences("profiles", 0) }
     val profile = profiles.getString("name." + profiles.getString("active", "main"), "Home")
     var chooser by remember { mutableStateOf(profiles.getBoolean("chooser", false)) }
-    var priority by remember { mutableStateOf(playback.getString("priority", "last")) }
+    var autoBackups by remember { mutableStateOf(playback.getBoolean(MovieProvider.AUTO_BACKUPS, false)) }
     var language by remember { mutableStateOf(captions.getString("captions", null)) }
     var audio by remember { mutableStateOf(captions.getString("audio", null)) }
     var style by remember { mutableStateOf(CaptionStyle.read(captions)) }
@@ -25,7 +25,6 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
     val languages = linkedMapOf<String?,String>(null to "Player default", "off" to "Off") + subtitleLanguages
     val audioChoices = linkedMapOf<String?,String>(null to "Player default") + subtitleLanguages +
         (audio?.takeUnless { it in subtitleLanguages }?.let { mapOf(it to it) } ?: emptyMap())
-    val sources = mapOf("last" to "Last working") + MovieProvider.entries.associate { it.name to it.label }
     fun state(on: Boolean) = if (on) "On" else "Off"
     key(page) {
         when (page) {
@@ -35,10 +34,10 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
                 captions.edit().putString("audio", audio).apply()
                 page = 0
             }
-            2 -> Choices("Try first in Auto", sources.values.toList(), { page = 0 },
-                sources.keys.indexOf(priority), "Last working remembers each movie or series. Auto still tries the other sources. Manual selection overrides this.") {
-                priority = sources.keys.elementAt(it)
-                playback.edit().putString("priority", priority).apply()
+            2 -> Choices("Backup sources", listOf("Manual only", "Automatic after Vidrift fails"), { page = 0 },
+                if (autoBackups) 1 else 0, "Vidfast, Vidnest and Aether may show ads you cannot close with a remote. You can always choose a backup in Playback source.") {
+                autoBackups = it == 1
+                playback.edit().putBoolean(MovieProvider.AUTO_BACKUPS, autoBackups).apply()
                 page = 0
             }
             3 -> Choices("Preferred subtitles", languages.values.toList(), { page = 0 },
@@ -60,10 +59,10 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
             }
             else -> Choices("Settings   ·   $profile", listOf(
                 "TMDB connection and updates",
-                "Play next episode", "Auto priority", "Subtitles", "Subtitle appearance",
+                "Play next episode", "Backup sources", "Subtitles", "Subtitle appearance",
                 "Ask who’s watching", "Customize Home rows", "Audio"
             ), close, focus, "Playback preferences apply to this profile. The startup prompt applies to everyone on this TV.",
-                values = mapOf(1 to state(autoplay), 2 to (sources[priority] ?: "Last working"),
+                values = mapOf(1 to state(autoplay), 2 to if (autoBackups) "Automatic" else "Manual only",
                     3 to (languages[language] ?: language), 5 to state(chooser), 7 to audioChoices[audio])) {
                 focus = it
                 when (it) {

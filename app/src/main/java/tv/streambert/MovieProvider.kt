@@ -66,11 +66,13 @@ enum class MovieProvider(val label: String, val host: String) {
 
     companion object {
         private const val VIDFAST_OPTIONS = "?autoPlay=true&poster=true&title=true&pip=hide"
-        fun fromId(name: String?) = entries.firstOrNull { it.name == name }
-        fun order(preference: MovieProvider?, first: MovieProvider? = null): List<MovieProvider> = when {
+        const val AUTO_BACKUPS = "automaticBackups"
+        // Only explicitly reviewed sources belong in the automatic retry queue.
+        val backups = listOf(VIDFAST, VIDNEST, AETHER)
+        fun order(preference: MovieProvider?, automaticBackups: Boolean = false): List<MovieProvider> = when {
             preference != null -> listOf(preference)
-            first != null -> listOf(first) + (entries - first)
-            else -> entries.toList()
+            automaticBackups -> listOf(VIDRIFT) + backups
+            else -> listOf(VIDRIFT)
         }
     }
 }

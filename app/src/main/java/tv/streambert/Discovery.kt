@@ -60,7 +60,6 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     var recent by remember { mutableStateOf(history.read()) }
     var startAt by remember { mutableIntStateOf(0) }
     var switching by remember { mutableStateOf(false) }
-    var preferred by remember { mutableStateOf(MovieProvider.fromId(playback.getString("provider", null))) }
     var playing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val nav = remember { CatalogNav() }
@@ -98,10 +97,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         "settings" -> TvSettings(autoplay, {
             autoplay = !autoplay
             playback.edit().putBoolean("autoplay", autoplay).apply()
-        }, settings, { dialog = "rows" }) {
-            preferred = MovieProvider.fromId(playback.getString("provider", null))
-            closeDialog()
-        }
+        }, settings, { dialog = "rows" }, ::closeDialog)
         "rows" -> {
             val options = homeShelves - Shelf.WEEK
             Choices("Home rows", options.map { it.heading + if (it in enabled) "   ✓" else "" },
@@ -163,6 +159,10 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     }
     if (detail != null) {
         val movie = detail!!
+        // A manual backup is scoped to these details, including retries. Never
+        // carry it into autoplay, another episode, or a later visit to the title.
+        var preferred by remember(movie.key) { mutableStateOf<MovieProvider?>(null) }
+        val autoBackups = remember { playback.getBoolean(MovieProvider.AUTO_BACKUPS, false) }
         val progress = recent.firstOrNull { it.film.key == movie.key }
         var next by remember(movie.key) { mutableStateOf<Episode?>(null) }
         var previous by remember(movie.key) { mutableStateOf<Episode?>(null) }
@@ -217,7 +217,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             return
         }
         if (playing) {
-            key(movie.key) { ProviderPlayer(movie, preferred, startAt, history,
+            key(movie.key) { ProviderPlayer(movie, preferred, autoBackups, startAt, history,
                 previous = if (previous != null) ({ advance(true, previous) }) else null,
                 next = if (next != null) ({ advance(true) }) else null,
                 ended = {
@@ -232,9 +232,8 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             return
         }
         if (picking) {
-            SourcePicker(preferred, choose = {
+            SourcePicker(preferred, autoBackups, choose = {
                 preferred = it
-                playback.edit().putString("provider", it?.name).apply()
                 picking = false
                 if (switching) {
                     startAt = progress?.position ?: 0

@@ -2,6 +2,12 @@
 
 ## Local 1.0.8-preview — Build 35
 
+- Upgrade a profile that previously had Vidfast, Vidnest or Aether pinned.
+  Check Settings → Backup sources defaults to Manual only. The normal player
+  should start with Vidrift and offer a choice if it fails.
+- Pick a backup on one episode. Check the warning, switch episodes and verify
+  Vidrift is selected again. Automatic backups require a separate profile opt-in.
+
 - On Home press Down once, then Up. The shelf should glide under the banner
   over 220 ms. Try both directions between Continue Watching and a poster row.
 - Hold Down, reverse direction and release. The last focused row should settle

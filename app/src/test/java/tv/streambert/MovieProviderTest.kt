@@ -20,10 +20,11 @@ class MovieProviderTest {
     }
 
     @Test fun automaticAndManualSelection() {
-        val all = MovieProvider.order(null)
-        assertEquals(listOf(MovieProvider.VIDRIFT, MovieProvider.VIDFAST, MovieProvider.VIDNEST, MovieProvider.AETHER), all)
-        for (p in all) assertEquals(listOf(p), MovieProvider.order(MovieProvider.fromId(p.name)))
-        assertNull(MovieProvider.fromId("retired"))
+        assertEquals(listOf(MovieProvider.VIDRIFT), MovieProvider.order(null))
+        assertEquals(listOf(MovieProvider.VIDRIFT), MovieProvider.order(null, false))
+        assertEquals(listOf(MovieProvider.VIDRIFT, MovieProvider.VIDFAST, MovieProvider.VIDNEST, MovieProvider.AETHER),
+            MovieProvider.order(null, true))
+        for (p in MovieProvider.entries) assertEquals(listOf(p), MovieProvider.order(p))
     }
 
     @Test fun navigationStaysOnTheMovie() {

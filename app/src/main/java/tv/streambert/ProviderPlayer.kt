@@ -34,19 +34,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 
 @Composable
-fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
+fun SourcePicker(selected: MovieProvider?, autoBackups: Boolean, choose: (MovieProvider?) -> Unit,
                  direct: () -> Unit, cancel: () -> Unit) {
     val focus = remember { FocusRequester() }
+    var showBackups by remember { mutableStateOf(false) }
+    val backups = MovieProvider.backups
+    val backupIndex = backups.indexOfFirst { it == selected }
     BackHandler(onBack = cancel)
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())
         .padding(ScreenInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Label("Playback source", 26)
-        Label("Auto switches sources if playback fails or stalls. A manual choice stays selected for other movies.", 15, false)
-        (listOf(null) + MovieProvider.entries).forEach { source ->
-            val current = selected == source
-            Action(source?.label ?: "Auto", if (current) Icons.Default.Check else Icons.Default.PlayArrow,
-                if (current) Modifier.focusRequester(focus) else Modifier) { choose(source) }
+        Copy("Manual choices apply only to this movie or episode.", 15, Muted)
+        if (autoBackups) {
+            Action("Auto   ·   Vidrift first", if (selected == null) Icons.Default.Check else Icons.Default.PlayArrow,
+                if (selected == null) Modifier.focusRequester(focus) else Modifier) { choose(null) }
+        }
+        val primary = selected == MovieProvider.VIDRIFT || (!autoBackups && selected == null)
+        Action("Vidrift", if (primary) Icons.Default.Check else Icons.Default.PlayArrow,
+            if (primary) Modifier.focusRequester(focus) else Modifier) { choose(MovieProvider.VIDRIFT) }
+        Action(if (backupIndex >= 0) "Backup   ·   " + backups[backupIndex].label else "Backup sources",
+            if (backupIndex >= 0) Icons.Default.Check else Icons.Default.Settings,
+            if (backupIndex >= 0) Modifier.focusRequester(focus) else Modifier) { showBackups = true }
+        Copy("Backups may show ads that cannot be closed with a TV remote.", 14, Muted)
+        if (showBackups) {
+            Choices("Backup sources", backups.map { it.label }, { showBackups = false },
+                backupIndex.coerceAtLeast(0), "These players may show ads. Press Back during playback to leave.") {
+                choose(backups[it])
+            }
         }
         Action("Open direct link in Media3", Icons.Default.Add, click = direct)
         Action("Cancel", Icons.Default.Close, click = cancel)
@@ -62,18 +77,10 @@ private class PlaybackSession {
 }
 
 @Composable
-fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history: WatchHistory,
+fun ProviderPlayer(movie: Film, preferred: MovieProvider?, autoBackups: Boolean, startAt: Int, history: WatchHistory,
                    previous: (() -> Unit)?, next: (() -> Unit)?, ended: () -> Unit, onSwitch: () -> Unit, onExit: () -> Unit) {
     var checkpoint by remember { mutableIntStateOf(startAt) }
-    val context = LocalContext.current
-    val playback = remember { context.personal("playback") }
-    val successes = remember { context.personal("sources") }
-    val mode = remember { playback.getString("priority", "last") }
-    // Freeze the retry queue while playing, even when a new source succeeds.
-    val order = remember(movie.key, preferred) {
-        val first = if (mode == "last") successes.getString(movie.catalogKey, null) else mode
-        MovieProvider.order(preferred, MovieProvider.fromId(first))
-    }
+    val order = remember(preferred, autoBackups) { MovieProvider.order(preferred, autoBackups) }
     var attempt by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -85,7 +92,7 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
-            Label(if (preferred == null) "No more sources available" else provider.label + " unavailable", 24)
+            Label(if (order.size > 1) "No more sources available" else provider.label + " unavailable", 24)
             Label(provider.label + "  •  " + failure, 16, false)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Action("Choose source", Icons.Default.Settings, Modifier.focusRequester(focus), click = onSwitch)
@@ -98,9 +105,6 @@ fun ProviderPlayer(movie: Film, preferred: MovieProvider?, startAt: Int, history
         val run = retry
         val tracker = remember { PlaybackTracker(checkpoint, current < order.lastIndex) }
         fun save() {
-            if (preferred == null && tracker.started && mode == "last" &&
-                successes.getString(movie.catalogKey, null) != provider.name)
-                successes.edit().putString(movie.catalogKey, provider.name).apply()
             if (tracker.checkpointChanged())
                 history.save(movie, tracker.position, tracker.duration)
         }

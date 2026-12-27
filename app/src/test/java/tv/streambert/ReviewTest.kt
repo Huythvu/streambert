@@ -44,14 +44,17 @@ class ReviewTest {
         assertTrue(css.contains("rgba(0,0,0,1.0)"))
     }
 
-    @Test fun autoOrderRetainsAllFallbacks() {
-        for (first in MovieProvider.entries) {
-            val ordered = MovieProvider.order(null, first)
-            assertEquals(first, ordered.first())
-            assertEquals(MovieProvider.entries.size, ordered.size)
-            assertEquals(MovieProvider.entries.toSet(), ordered.toSet())
-            assertEquals(listOf(MovieProvider.VIDNEST), MovieProvider.order(MovieProvider.VIDNEST, first))
+    @Test fun manualSourceNeverFallsThroughEvenWithAutomaticBackups() {
+        for (provider in MovieProvider.entries) {
+            assertEquals(listOf(provider), MovieProvider.order(provider, true))
         }
+    }
+
+    @Test fun backupsRequireOptInAndNeverStartFirst() {
+        val backups = MovieProvider.backups
+        assertTrue(backups.none { it in MovieProvider.order(null) })
+        assertEquals(MovieProvider.VIDRIFT, MovieProvider.order(null, true).first())
+        assertEquals(backups, MovieProvider.order(null, true).drop(1))
     }
 
     @Test fun captionDefaultsRespectRegionAndExplicitOff() {
