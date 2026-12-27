@@ -1,5 +1,18 @@
 # Streambert TV review
 
+## Local 1.0.7-preview — Build 34
+
+- Check Home on bright and dark artwork from normal viewing distance. The white
+  focus ring should stay visible without changing poster size. Press Down then
+  Right on several rows and check the row heading stays in place.
+- Visit Discover, Library and Search. Check the red active indicator and white
+  focus, including the keyboard, long filter values and the last row of results.
+- Open a movie and a series. Check the title, rating, metadata links and action
+  buttons against the backdrop. Browse several seasons and return from an episode.
+- In Settings and the player, check longer option labels, selected language,
+  and the distinction between focus and the saved value. Verify silent skips
+  and timeline scrubbing with the Sony remote.
+
 ## Local 1.0.6-preview — Build 33
 
 - On a movie, go up from Play and choose a genre, year or language. Check

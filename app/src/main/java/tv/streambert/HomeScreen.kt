@@ -155,17 +155,17 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
             val wide = row == Shelf.CONTINUE
             val initial = remember { if (row == source) (nav.homeIndex(row,items)-2).coerceAtLeast(0) else 0 }
             val state = rememberLazyListState(initial)
-            Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=ScreenInset),verticalAlignment=Alignment.CenterVertically) {
                 Copy(if (row == Shelf.BECAUSE) "Because you watched " + home.reason else row.heading,
                     18,weight=FontWeight.Bold,modifier=Modifier.widthIn(max=700.dp))
                 Spacer(Modifier.weight(1f))
                 if (row == source) HomeCounter(nav,row,items)
             }
-            val width = if (wide) 218 else 120
-            val height = if (wide) 122 else 180
+            val width = if (wide) 230 else 136
+            val height = if (wide) 129 else 204
             LazyRow(Modifier.fillMaxWidth().height((height+16).dp),state=state,
-                contentPadding=PaddingValues(horizontal=37.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(13.dp)) {
+                contentPadding=PaddingValues(horizontal=ScreenInset,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(items,key={ _, item -> item.key }) { i, item ->
                     val target = restore && row == source && i == nav.homeIndex(row,items)
                     if (target) LaunchedEffect(item.key,rowIndex) {
@@ -200,13 +200,13 @@ private fun HomeCounter(nav: CatalogNav, row: Shelf, titles: List<Film>) {
 @Composable
 private fun HomeHeader(api: Tmdb, nav: CatalogNav, home: HomeData, source: Shelf?, titles: List<Film>) {
     val film = titles.getOrNull(nav.homeIndex(source,titles))
-    Column(Modifier.fillMaxWidth(.56f).height(198.dp).padding(start=37.dp,bottom=12.dp),
+    Column(Modifier.fillMaxWidth(.53f).height(192.dp).padding(start=ScreenInset,bottom=8.dp),
         verticalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterVertically)) {
         if (film != null) {
-            Kicker(if (source == Shelf.CONTINUE) "Continue watching" else source!!.heading)
-            TitleMark(api,film,57,if (film.name.length > 27) 22 else 33)
+            if (source == Shelf.CONTINUE) Kicker("Continue watching")
+            TitleMark(api,film,if (source == Shelf.CONTINUE) 60 else 77,if (film.name.length > 27) 22 else 33)
             Metadata(film)
-            Copy(film.episode?.overview?.ifBlank { film.summary } ?: film.summary,14,Color(0xffe0e1e6),if (film.name.length > 27) 2 else 3)
+            Copy(film.episode?.overview?.ifBlank { film.summary } ?: film.summary,14,Reading,2)
             if (home.failure.isNotEmpty()) Chip("Retry trending movies") { home.refresh++ }
         } else if (home.failure.isNotEmpty()) {
             Copy(home.failure,15,lines=2)

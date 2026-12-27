@@ -3,7 +3,6 @@ package tv.streambert
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -11,7 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,25 +97,19 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
         if (ready) list.scrollToItem(index)
         else if (!loading) enter = false
     }
-    Box(Modifier.fillMaxSize().background(Ink)) {
-        AsyncImage(show.image(true),null,Modifier.fillMaxWidth(.7f).height(315.dp),
-            contentScale=ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-            0f to Ink.copy(.52f),.36f to Color.Transparent,.67f to Ink))
-            .background(Brush.verticalGradient(0f to Ink.copy(.15f),.17f to Ink.copy(.22f),.53f to Ink,.95f to Ink)))
-    }
-    Row(Modifier.fillMaxSize().padding(28.dp),
+    ArtBackdrop(show, Modifier.fillMaxSize())
+    Row(Modifier.fillMaxSize().padding(horizontal=ScreenInset,vertical=28.dp),
         horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-        Column(Modifier.weight(.49f).verticalScroll(rememberScrollState()),
+        Column(Modifier.weight(.57f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back).onFocusChanged {
                 if (onBack && !it.isFocused) enter = false
                 onBack = it.isFocused
             }, compact = true, click = close)
-            Spacer(Modifier.height(47.dp))
-            TitleMark(api,show,64,28)
+            Spacer(Modifier.height(12.dp))
+            TitleMark(api,show,72,28)
             val count = seasons.count { it.number > 0 }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
                 ScoreLabel(show)
                 Label(listOf("TV series", show.year, when (count) {
                 0 -> ""
@@ -126,7 +119,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                 .filter { it.isNotBlank() }.joinToString("   •   "), 14)
             }
             Text(show.summary, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3,
-                overflow = TextOverflow.Ellipsis, color = Color.White.copy(.84f))
+                overflow = TextOverflow.Ellipsis, color = Reading)
             InteractiveInfo(api,show,explore)
             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 Action(if (saved) "Saved" else "Watchlist", if (saved) Icons.Default.Check else Icons.Default.Add, click = toggleSaved)
@@ -137,7 +130,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                 Action("More like this",Icons.Default.Star,click=related)
             }
         }
-        Column(Modifier.weight(.51f).fillMaxHeight().background(Color(0xe611151d),RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(.43f).fillMaxHeight().tvPanel(.87f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
                 items(seasons, key = { it.number }) { tab ->
                     fun enterSeason() {
@@ -169,7 +162,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                 }
                 episodes.isEmpty() -> Label("No episodes available yet.", 16)
                 ready -> LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(9.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(episodes, key = { _, e -> e.code }) { i, e ->
                         val progress = resume[e.code]
                         val watched = remember(show.id,e.code) { show.copy(episode = e).key } in watchedKeys
@@ -180,20 +173,17 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                                 enter = false
                             }
                         }
-                        Card(onClick = { if (!e.upcoming) open(e) },
+                        MediaTile(open = { if (!e.upcoming) open(e) },
                             modifier = Modifier.fillMaxWidth().focusRequester(focus)
                                 .onFocusChanged {
                                     if (it.isFocused) {
                                         cursors[e.season] = e.number
                                         highlight(e)
                                     }
-                                }.focusProperties { if (i == 0) up = activeTab },
-                            scale = CardDefaults.scale(focusedScale = 1.02f),
-                            border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White),
-                                shape = RoundedCornerShape(8.dp)))) {
-                            Row(Modifier.fillMaxWidth().background(Color(0xff1a1e27)).padding(10.dp),
+                                }.focusProperties { if (i == 0) up = activeTab }) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                                Box(Modifier.size(101.dp, 62.dp).background(Color.Black)) {
+                                Box(Modifier.size(98.dp, 62.dp).clip(TileShape).background(Color.Black)) {
                                     AsyncImage(e.still?.let { "https://image.tmdb.org/t/p/w300$it" } ?: show.image(true),
                                         null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     if (progress != null) Box(Modifier.align(Alignment.BottomCenter)) { Progress(progress.fraction) }
@@ -202,7 +192,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                                     Text("${e.number}.  ${e.title}", fontWeight = FontWeight.Bold, color = Color.White,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
                                     Text(e.overview, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontSize = 13.sp, lineHeight = 16.sp, color = Color.LightGray)
+                                        fontSize = 13.sp, lineHeight = 16.sp, color = Muted)
                                     val info = when {
                                         e.upcoming -> "Airs " + e.airDate
                                         progress != null -> "${progress.remainingMinutes} min left"
@@ -210,7 +200,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                                         e.runtime > 0 -> "${e.runtime} min"
                                         else -> e.airDate
                                     }
-                                    if (info.isNotBlank()) Label(info, 12, false)
+                                    if (info.isNotBlank()) Copy(info, 12, Muted)
                                 }
                             }
                         }

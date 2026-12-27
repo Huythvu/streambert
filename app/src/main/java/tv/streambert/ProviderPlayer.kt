@@ -39,8 +39,8 @@ fun SourcePicker(selected: MovieProvider?, choose: (MovieProvider?) -> Unit,
     val focus = remember { FocusRequester() }
     BackHandler(onBack = cancel)
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize().background(Color(0xff101218)).verticalScroll(rememberScrollState())
-        .padding(32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())
+        .padding(ScreenInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Label("Playback source", 26)
         Label("Auto switches sources if playback fails or stalls. A manual choice stays selected for other movies.", 15, false)
         (listOf(null) + MovieProvider.entries).forEach { source ->

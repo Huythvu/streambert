@@ -275,15 +275,15 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         }
         LaunchedEffect(Unit) { back.requestFocus() }
         ArtBackdrop(movie,Modifier.fillMaxSize())
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(44.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=ScreenInset,vertical=32.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Action("Back", Icons.AutoMirrored.Filled.ArrowBack, compact = true) { close() }
-            Column(Modifier.fillMaxWidth(.65f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Kicker(if (episode != null) "Episode   /   " + episode.code else "Feature film")
-                TitleMark(api,movie,68,if (movie.name.length > 30) 26 else 34)
+            Column(Modifier.fillMaxWidth(.62f),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                if (episode == null) Kicker("Feature film")
+                TitleMark(api,movie,if (episode == null) 76 else 64,if (movie.name.length > 30) 26 else 34)
                 Metadata(movie)
                 episode?.let { Copy(it.title,19) }
-                Copy(episode?.overview?.ifBlank { movie.summary } ?: movie.summary,15,Color(0xffdedfe4),4)
+                Copy(episode?.overview?.ifBlank { movie.summary } ?: movie.summary,15,Reading,3)
                 InteractiveInfo(api,movie,::explore)
             }
             if (progress != null) {
@@ -301,6 +301,9 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 if (progress != null) Action("Start over", Icons.Default.Refresh) {
                     startAt = 0
                     playing = true
+                }
+                next?.let { following ->
+                    Action("Next episode   " + following.code, Icons.Default.PlayArrow) { advance(true, following) }
                 }
                 Action("Playback source", Icons.Default.Settings, compact = true) { picking = true }
                 Action(if (added) "Saved" else "Watchlist", if (added) Icons.Default.Check else Icons.Default.Add, click = ::toggleSaved)
@@ -322,7 +325,6 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 recent = history.read()
                 detail = null
             }
-            if (next != null) Action("Next episode   " + next!!.code, Icons.Default.PlayArrow) { advance(true) }
             if (progress != null || continuing.any { it.key == movie.key }) Action("Remove from Continue Watching", Icons.Default.Close) {
                 back.requestFocus()
                 history.remove(movie)
@@ -370,7 +372,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 GridScreen(api,nav,items,feed,::load,watchedKeys,progressByKey,queries,{
                     searches.edit().clear().apply()
                     queries = emptyList()
-                },{ dialog = "clear" }) { item ->
+                },{ dialog = "clear" }, masthead=anchor) { item ->
                     if (source == Shelf.SEARCH && nav.query.isNotBlank()) {
                         queries = recentSearches(queries,nav.query)
                         val editor = searches.edit().clear()
@@ -406,5 +408,5 @@ private fun HomeBackdrop(nav: CatalogNav, rows: Map<Shelf,List<Film>>) {
     val area = Modifier.fillMaxWidth().fillMaxHeight(.69f)
     ArtBackdrop(hero,if (cacheLayer) area.graphicsLayer {
         compositingStrategy = CompositingStrategy.Offscreen
-    } else area)
+    } else area, home = true)
 }

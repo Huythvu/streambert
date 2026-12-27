@@ -11,8 +11,8 @@ android {
         applicationId = "tv.streambert"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.0.6-preview"
+        versionCode = 34
+        versionName = "1.0.7-preview"
     }
     buildFeatures { compose = true }
     compileOptions {

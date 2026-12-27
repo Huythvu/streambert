@@ -34,7 +34,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-val Red = Color(0xFFFF1933)
 private enum class Page { HOME, SAVED, DETAILS, PREVIEW, STREAM }
 
 @Composable
@@ -236,7 +235,7 @@ fun Artwork(movie: Movie, hero: Boolean = false, full: Boolean = false) {
 @Composable
 fun Progress(fraction: Float) {
     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color.Gray)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(Red))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(Accent))
     }
 }
 
@@ -248,15 +247,16 @@ fun Label(text: String, size: Int, bold: Boolean = true) {
 @Composable
 fun Action(label: String, icon: ImageVector, modifier: Modifier = Modifier,
            compact: Boolean = false, active: Boolean = false, click: () -> Unit) {
-    val colors = ButtonDefaults.colors(containerColor = Color.White.copy(.16f),
-        contentColor = if (active) Red else Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black)
+    val colors = ButtonDefaults.colors(containerColor = if (active) SelectedTone else SurfaceTone,
+        contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Ink)
     Button(onClick = click, modifier = modifier.then(if (compact) Modifier.size(40.dp) else Modifier.height(40.dp)),
-        colors = colors, shape = ButtonDefaults.shape(RoundedCornerShape(if (compact) 20.dp else 8.dp)),
+        colors = colors, scale = ButtonDefaults.scale(focusedScale = 1f),
+        shape = ButtonDefaults.shape(if (compact) RoundedCornerShape(20.dp) else TileShape),
         contentPadding = PaddingValues(horizontal = if (compact) 0.dp else 18.dp)) {
         Icon(icon, if (compact) label else null, Modifier.size(20.dp))
         if (!compact) {
             Spacer(Modifier.width(7.dp))
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

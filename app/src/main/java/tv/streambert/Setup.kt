@@ -72,7 +72,7 @@ fun InputDialog(secret: Boolean, dismiss: () -> Unit, busy: Boolean = false,
         submit(text)
     }
     Dialog(onDismissRequest = { if (!busy) dismiss() }, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
-        Column(Modifier.background(Color(0xff17191f), RoundedCornerShape(16.dp)).padding(24.dp)
+        Column(Modifier.tvPanel().padding(24.dp)
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Label(if (secret) "Connect TMDB" else if (profile) "Profile name" else "Search movies and TV shows", 22)
             AndroidView(factory = {
@@ -168,7 +168,7 @@ fun DiscoveryRoot(preview: @Composable () -> Unit) {
                 var showSettingsQr by remember { mutableStateOf(false) }
                 LaunchedEffect(busy, entering) { if (!busy && !entering) focus.requestFocus() }
                 BackHandler(enabled = busy || client != null) { if (!busy) { error = ""; setup = false } }
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xff151923), Color.Black))),
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel, Ink))),
                     contentAlignment = Alignment.Center) {
                     Row(Modifier.fillMaxWidth(.90f).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {

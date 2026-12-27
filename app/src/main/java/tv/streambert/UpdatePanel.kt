@@ -101,7 +101,7 @@ fun UpdatePanel(client: UpdateClient, manual: Boolean, allowOffer: Boolean, clos
     }
     Dialog(onDismissRequest = ::cancelOrDismiss) {
         LaunchedEffect(working, release) { focus.requestFocus() }
-        Column(Modifier.fillMaxWidth().background(Color(0xff17191f), RoundedCornerShape(14.dp))
+        Column(Modifier.fillMaxWidth().tvPanel()
             .verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(if (release != null) "Available  " + release.version else "TV updates", 23)
             Label("Installed  " + client.version + (if (preview) "   •   Preview" else "   •   Stable"), 14, false)

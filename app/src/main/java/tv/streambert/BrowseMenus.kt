@@ -3,7 +3,6 @@ package tv.streambert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Close
@@ -21,7 +20,8 @@ import kotlinx.coroutines.*
 import java.time.LocalDate
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 
 data class Genre(val id: Int, val title: String)
 enum class SortBy(val title: String) { POPULAR("Popular"), RATING("TMDB top rated"), NEW("Newest") }
@@ -67,20 +67,24 @@ data class Filters(val tv: Boolean = false, val genres: Set<Genre> = emptySet(),
 
 @Composable
 internal fun Choices(title: String, labels: List<String>, close: () -> Unit,
-                     initial: Int = 0, note: String = "", select: (Int) -> Unit) {
+                     initial: Int = 0, note: String = "", values: Map<Int,String?> = emptyMap(),
+                     select: (Int) -> Unit) {
     val focus = remember { FocusRequester() }
     val start = initial.coerceIn(0, labels.lastIndex)
     val list = rememberLazyListState(start)
     Dialog(onDismissRequest = close) {
-        Column(Modifier.fillMaxWidth().background(Color(0xff17191f), RoundedCornerShape(16.dp))
+        Column(Modifier.fillMaxWidth().tvPanel()
             .padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label(title, 23)
-            if (note.isNotBlank()) Label(note, 14, false)
+            Copy(title,23,lines=2,weight=FontWeight.Bold)
+            if (note.isNotBlank()) Copy(note,14,Muted,4)
             LazyColumn(Modifier.weight(1f, fill = false), state = list,
-                verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(8.dp)) {
+                verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical=2.dp)) {
                 itemsIndexed(labels) { i, label ->
-                    Action(label.take(38), Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier)) { select(i) }
+                    var focused by remember { mutableStateOf(false) }
+                    MenuRow(label,focused,Modifier
+                        .then(if (i == start) Modifier.focusRequester(focus) else Modifier)
+                        .clip(TileShape).onFocusChanged { focused = it.isFocused }
+                        .clickable { select(i) }, forward=true, value=values[i])
                 }
             }
         }

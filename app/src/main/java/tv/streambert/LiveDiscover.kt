@@ -67,7 +67,7 @@ internal fun LiveDiscover(api: Tmdb, state: DiscoverState, anchor: FocusRequeste
         if (state.browsing || enter) leaveGrid() else state.closePanel()
     }
     LaunchedEffect(Unit) { if (!state.browsing) rail.requestFocus() }
-    Row(Modifier.fillMaxSize().padding(start=34.dp,end=28.dp,top=6.dp,bottom=12.dp),
+    Row(Modifier.fillMaxSize().padding(start=ScreenInset,end=28.dp,top=6.dp,bottom=12.dp),
         horizontalArrangement=Arrangement.spacedBy(24.dp)) {
         Column(Modifier.width(232.dp).fillMaxHeight()) {
             val isGenres = panel == Facet.GENRES
@@ -148,7 +148,7 @@ private fun FilterRail(panel: Facet, options: List<Pick>, cursor: Int, rail: Foc
         if (row == null || row.offset < 0 || row.offset + row.size > info.viewportEndOffset)
             list.scrollToItem((cursor-3).coerceAtLeast(0))
     }
-    Column(modifier.fillMaxWidth().background(SurfaceTone.copy(alpha=.74f),RoundedCornerShape(14.dp))
+    Column(modifier.fillMaxWidth().tvPanel()
         .padding(10.dp).focusRequester(rail).onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent {
             if (it.type == KeyEventType.KeyDown) handle(it.nativeKeyEvent) else false
@@ -165,11 +165,11 @@ private fun FilterRail(panel: Facet, options: List<Pick>, cursor: Int, rail: Foc
                 val ink = if (active) Ink else Color.White
                 val bg = when {
                     active -> Color.White
-                    option.checked -> Color(0xff46202c)
+                    option.checked -> SelectedTone
                     cursor == i -> Color(0xff303641)
                     else -> Color.Transparent
                 }
-                Row(Modifier.fillMaxWidth().height(41.dp).background(bg,RoundedCornerShape(8.dp))
+                Row(Modifier.fillMaxWidth().height(41.dp).background(bg,TileShape)
                     .padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     if (option.checked) Copy("✓",15,if (active) Ink else Accent,weight=FontWeight.Bold)

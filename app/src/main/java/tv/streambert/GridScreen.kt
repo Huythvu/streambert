@@ -34,17 +34,17 @@ internal fun ExtraInfo(api: Tmdb, film: Film, compact: Boolean = false) {
     }
     val info = data ?: return
     if (info.info.isNotBlank()) Copy(info.info,13,Muted,if (compact) 2 else 1)
-    val cast = info.links.filterNot { it.collection }.take(3).joinToString("   ·   ") { it.name }
-    if (cast.isNotBlank()) Copy(cast,13,Color(0xffe6e8ed),if (compact) 2 else 1)
+    val cast = info.links.filter { !it.collection && it.role == JobRole.CAST }.take(3).joinToString("   ·   ") { it.name }
+    if (cast.isNotBlank()) Copy(cast,13,Reading,if (compact) 2 else 1)
 }
 
 @Composable
 private fun SidePreview(api: Tmdb, item: CatalogItem) {
     val film = (item as? CatalogItem.Title)?.film
-    Column(Modifier.width(253.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(SurfaceTone)) {
+    Column(Modifier.width(253.dp).fillMaxHeight().clip(PanelShape).tvPanel()) {
         Box(Modifier.fillMaxWidth().height(152.dp)) {
             AsyncImage(film?.image(true) ?: item.image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.4f to Color.Transparent,1f to SurfaceTone)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.4f to Color.Transparent,1f to Panel)))
         }
         Column(Modifier.padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Copy(item.name,21,lines=2,weight=FontWeight.Bold)
@@ -61,7 +61,8 @@ private fun SidePreview(api: Tmdb, item: CatalogItem) {
 internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, feed: CatalogFeed?,
                         load: suspend () -> Unit, watched: Set<String>, progress: Map<String,WatchProgress>,
                         queries: List<String>, clearSearch: () -> Unit, clearHistory: () -> Unit,
-                        closeExpanded: () -> Unit = { nav.collapse() }, open: (CatalogItem) -> Unit) {
+                        closeExpanded: () -> Unit = { nav.collapse() },
+                        masthead: FocusRequester? = null, open: (CatalogItem) -> Unit) {
     val search = nav.tab == Destination.SEARCH && nav.expanded == null
     val library = nav.tab == Destination.LIBRARY && nav.expanded == null
     val first = remember { FocusRequester() }
@@ -106,7 +107,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
             if (last >= feed.items.size - cols && !feed.loading && feed.more && feed.error.isEmpty()) load()
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=34.dp).padding(top=7.dp,bottom=15.dp)
+    Column(Modifier.fillMaxSize().padding(horizontal=ScreenInset).padding(top=7.dp,bottom=15.dp)
         .onPreviewKeyEvent {
             if (!search) return@onPreviewKeyEvent false
             val query = searchKey(nav.query,it.nativeKeyEvent) ?: return@onPreviewKeyEvent false
@@ -114,13 +115,19 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
             nav.type(query)
             true
         },verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        val topRow = Modifier.onPreviewKeyEvent {
+            if (masthead != null && it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown) {
+                masthead.requestFocus()
+                true
+            } else false
+        }
         when {
             nav.expanded != null -> Row(verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(16.dp)) {
                 Chip("‹  Back",Modifier.focusRequester(first),click=closeExpanded)
                 Copy(nav.person?.name ?: nav.related?.let { "More like " + it.name } ?: nav.source.heading,22,weight=FontWeight.Bold)
             }
-            search -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            search -> Row(topRow,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.width(262.dp),verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Default.Search,"Search",tint=Accent)
                     Spacer(Modifier.width(9.dp))
@@ -130,7 +137,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                     Chip(kind.label, active=nav.kind==kind) { nav.kind=kind }
                 }
             }
-            library -> Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            library -> Row(topRow,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 libraryTabs.forEach { tab ->
                     Chip(tab.label,if (nav.library==tab) Modifier.focusRequester(first) else Modifier,nav.library==tab,size=13) {
                         nav.library=tab
@@ -167,16 +174,34 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                 if (items.isEmpty()) {
                     if (feed != null && feed.error.isEmpty() && (feed.loading || feed.next==1)) {
                         PosterSkeletons(cols)
-                    } else if (feed?.error.isNullOrEmpty()) Copy(when {
-                        library -> when(nav.library) {
-                            Shelf.SAVED -> "Add titles to your watchlist from their details page."
-                            Shelf.FAVORITES -> "Your favorite movies and shows will appear here."
-                            Shelf.CONTINUE -> "Unfinished movies and episodes appear here."
-                            else -> "Your viewing history will appear here."
+                    } else if (feed?.error.isNullOrEmpty()) {
+                        Column(Modifier.fillMaxSize().tvPanel().padding(24.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterVertically)) {
+                            Icon(when {
+                                search -> Icons.Default.Search
+                                !library -> Icons.Default.Info
+                                nav.library == Shelf.FAVORITES -> Icons.Default.Favorite
+                                nav.library == Shelf.CONTINUE -> Icons.Default.PlayArrow
+                                nav.library == Shelf.SAVED -> Icons.Default.Add
+                                else -> Icons.Default.Check
+                            },null,Modifier.size(36.dp),tint=Accent)
+                            Copy(when {
+                                library -> nav.library.label
+                                search -> "No matches"
+                                else -> "No titles found"
+                            },22,weight=FontWeight.Bold)
+                            if (library || search) Copy(when {
+                                search -> "Try a different title or category."
+                                nav.library == Shelf.SAVED -> "Choose Watchlist on a movie or series to save it here."
+                                nav.library == Shelf.FAVORITES -> "Choose Favorite on a movie or series to add it here."
+                                nav.library == Shelf.CONTINUE -> "Unfinished movies and episodes appear here."
+                                nav.library == Shelf.WATCHED -> "Titles you finish or mark as watched appear here."
+                                else -> "Your viewing history will appear here."
+                            },15,Muted,3)
+                            if (library) Chip("Explore titles") { nav.navigate(Destination.DISCOVER) }
                         }
-                        search -> "No matches. Try a different name or category."
-                        else -> "No titles found."
-                    },16,Muted,3,modifier=Modifier.padding(top=30.dp))
+                    }
                 }
                 LazyVerticalGrid(GridCells.Fixed(cols),state=grid,modifier=Modifier.weight(1f).onFocusChanged { inGrid=it.hasFocus },
                     horizontalArrangement=Arrangement.spacedBy(11.dp),verticalArrangement=Arrangement.spacedBy(13.dp),

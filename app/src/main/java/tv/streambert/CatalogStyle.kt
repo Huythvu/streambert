@@ -24,13 +24,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.compose.AsyncImagePainter
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.*
-
-internal val Ink = Color(0xff090b10)
-internal val Muted = Color(0xffb5bbc7)
-internal val SurfaceTone = Color(0xff1a1e27)
-internal val Accent = Color(0xffff374e)
 
 @Composable
 internal fun Copy(text: String, size: Int = 14, color: Color = Color.White, lines: Int = 1,
@@ -47,15 +41,16 @@ internal fun Kicker(text: String) {
 
 @Composable
 internal fun Chip(name: String, modifier: Modifier = Modifier, active: Boolean = false,
-                  flat: Boolean = false, size: Int = 14, click: () -> Unit) {
+                  flat: Boolean = false, size: Int = 14, pill: Boolean = false, click: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(7.dp)
-    Box(modifier.height(34.dp).onFocusChanged { focus = it.isFocused }
+    val shape = if (pill) RoundedCornerShape(50) else TileShape
+    Box(modifier.height(if (pill) 30.dp else 34.dp).onFocusChanged { focus = it.isFocused }
         .background(when { focus -> Color.White; flat -> Color.Transparent
-            active -> Color(0xff46202c); else -> SurfaceTone },shape)
+            active -> SelectedTone; pill -> Color.White.copy(.12f); else -> SurfaceTone },shape)
+        .then(if (pill) Modifier.border(1.dp,Color.White.copy(.18f),shape) else Modifier)
         .clip(shape).clickable(onClick = click)
-        .padding(horizontal = if (flat) 10.dp else 11.dp), contentAlignment = Alignment.Center) {
-        Copy(name, size, when { focus -> Ink; active -> Color.White; else -> Muted },
+        .padding(horizontal = if (name.length <= 1) 3.dp else 10.dp), contentAlignment = Alignment.Center) {
+        Copy(name, size, when { focus -> Ink; active || pill -> Color.White; else -> Muted },
             weight = if (active || focus) FontWeight.Bold else FontWeight.Medium)
         if (active) Box(Modifier.align(Alignment.BottomCenter).height(3.dp).width(23.dp)
             .background(Accent,RoundedCornerShape(2.dp)))
@@ -64,14 +59,15 @@ internal fun Chip(name: String, modifier: Modifier = Modifier, active: Boolean =
 
 @Composable
 internal fun Masthead(nav: CatalogNav, anchor: FocusRequester, profile: () -> Unit, settings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 34.dp),
+    Row(Modifier.fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Ink.copy(.86f),Ink.copy(.60f))))
+        .padding(horizontal = ScreenInset),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Canvas(Modifier.size(21.dp,23.dp)) {
+        Canvas(Modifier.size(18.dp,22.dp)) {
             val w = size.width
             for (i in 0..2) drawLine(Accent,Offset(w*(.1f+i*.29f),size.height*(.66f+i*.12f)),
                 Offset(w*(.31f+i*.29f),size.height*(.10f+i*.12f)),w*.17f,StrokeCap.Round)
         }
-        Text("Streambert", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = (-.6).sp)
+        Text("STREAMBERT", color = Accent, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = (-.45).sp)
         Spacer(Modifier.width(20.dp))
         Destination.entries.forEach { tab ->
             val active = tab == nav.tab
@@ -128,7 +124,7 @@ internal fun TitleMark(api: Tmdb, film: Film, height: Int, size: Int) = key(film
 }
 
 @Composable
-internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
+internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier, home: Boolean = false) {
     var url by remember { mutableStateOf(film.image(true)) }
     // Let repeated D-pad presses settle before decoding another large backdrop.
     LaunchedEffect(film.catalogKey) { delay(420); url = film.image(true) }
@@ -136,7 +132,7 @@ internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
         // Keep the previous image until Coil decodes the next one.
         val context = LocalContext.current
         val painter = rememberAsyncImagePainter(remember(url) {
-            val width = (context.resources.displayMetrics.widthPixels * .78f).toInt().coerceIn(640,1280)
+            val width = (context.resources.displayMetrics.widthPixels * .92f).toInt().coerceIn(640,1280)
             coil.request.ImageRequest.Builder(context).data(url).size(width,width*9/16).build()
         })
         var artwork by remember { mutableStateOf<androidx.compose.ui.graphics.painter.Painter?>(null) }
@@ -147,25 +143,35 @@ internal fun ArtBackdrop(film: Film, modifier: Modifier = Modifier) {
                 else -> Unit
             }
         }
-        Crossfade(artwork,Modifier.fillMaxHeight().fillMaxWidth(.78f).align(Alignment.CenterEnd),
+        Crossfade(artwork,Modifier.fillMaxHeight().fillMaxWidth(.92f).align(Alignment.CenterEnd),
             animationSpec=tween(150),label="Backdrop") { image ->
-            if (image != null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            if (image != null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,
+                alignment=if (home) Alignment.TopCenter else Alignment.Center)
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-            0f to Ink,.24f to Ink,.53f to Ink.copy(.72f),.84f to Ink.copy(.10f),1f to Ink.copy(.12f)))
-            .background(Brush.verticalGradient(0f to Ink.copy(.80f),.24f to Color.Transparent,
-                .63f to Color.Transparent,1f to Ink)))
+            0f to Ink,.11f to Ink,.40f to Ink.copy(.78f),.62f to Ink.copy(.38f),1f to Ink.copy(.08f)))
+            .background(if (home) Brush.verticalGradient(0f to Ink.copy(.32f),.20f to Color.Transparent,
+                .51f to Ink.copy(.12f),.84f to Ink,1f to Ink)
+                else Brush.verticalGradient(0f to Ink.copy(.4f),.36f to Color.Transparent,
+                    .64f to Ink.copy(.18f),1f to Ink.copy(.94f))))
     }
 }
 
 @Composable
 internal fun ScoreLabel(film: Film) {
     val rating = catalogRating(film) ?: return
-    Copy(rating.label,14,rating.color,weight=FontWeight.Bold)
+    Row(Modifier.background(Ink.copy(.7f),RoundedCornerShape(5.dp))
+        .border(1.dp,rating.color.copy(.45f),RoundedCornerShape(5.dp))
+        .padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        Copy(rating.source.label,11,Ink,weight=FontWeight.Black,modifier=Modifier
+            .background(rating.color,RoundedCornerShape(3.dp)).padding(horizontal=4.dp))
+        Copy(rating.label.substringAfter(' '),14,weight=FontWeight.Bold)
+    }
 }
 
 private val Rating.color get() = when (source) {
-    RatingSource.IMDB -> Color(0xffffd477)
+    RatingSource.IMDB -> Color(0xffffcf40)
     RatingSource.ANILIST -> Color(0xff75ceff)
     RatingSource.TMDB -> Color(0xff74e5cc)
 }
@@ -185,26 +191,13 @@ internal fun Metadata(film: Film) {
 internal fun Poster(item: CatalogItem, modifier: Modifier, progress: WatchProgress? = null,
                     watched: Boolean = false, wide: Boolean = false, focus: () -> Unit, open: () -> Unit) {
     val film = (item as? CatalogItem.Title)?.film
-    var focused by remember { mutableStateOf(false) }
-    // Keep the focus outline immediate. Only transform the card's drawing
-    // layer during the short zoom, without remeasuring its row.
-    val zoom = animateFloatAsState(if (focused) 1.035f else 1f,tween(90),label="Poster focus")
-    Card(onClick = open, modifier = modifier.graphicsLayer {
-        scaleX = zoom.value
-        scaleY = zoom.value
-    }.onFocusChanged {
-        focused = it.isFocused
-        if (it.isFocused) focus()
-    },
-        scale = CardDefaults.scale(focusedScale = 1f),
-        border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.5.dp,Color.White),
-            shape = RoundedCornerShape(8.dp)))) {
-        Box(Modifier.fillMaxSize().background(SurfaceTone),contentAlignment = Alignment.Center) {
+    MediaTile(modifier.onFocusChanged { if (it.isFocused) focus() },open) {
+        Box(Modifier.fillMaxSize(),contentAlignment = Alignment.Center) {
             val url = if (wide) film?.image(true) else item.image
             if (!wide && film != null) Copy(item.name,14,lines=3,modifier=Modifier.padding(8.dp))
             val context = LocalContext.current
             val artwork = remember(context,url,wide) {
-                val width = (context.resources.displayMetrics.widthPixels / if (wide) 4 else 7)
+                val width = (context.resources.displayMetrics.widthPixels / if (wide) 4 else 6)
                     .coerceIn(120,if (wide) 640 else 342)
                 coil.request.ImageRequest.Builder(context).data(url)
                     .size(width,if (wide) width*9/16 else width*3/2).build()

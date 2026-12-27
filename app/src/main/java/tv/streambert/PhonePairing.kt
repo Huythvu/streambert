@@ -111,7 +111,7 @@ fun PhonePairing(busy: Boolean, error: String, replacing: Boolean, confirm: (Str
         }
     }
     LaunchedEffect(busy, pending, notice) { if (!busy) focus.requestFocus() }
-    Row(Modifier.fillMaxSize().background(Color(0xff101218)).verticalScroll(rememberScrollState()).padding(44.dp),
+    Row(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(ScreenInset),
         horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Label("Streambert TV", 20)

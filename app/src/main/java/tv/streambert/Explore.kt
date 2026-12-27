@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.tv.material3.Text
 import kotlinx.coroutines.*
 
 internal data class ExploreTarget(val filters: Filters? = null, val credit: Credit? = null)
@@ -22,6 +25,15 @@ internal fun TitleDetails.shortcuts(film: Film) = buildList {
 }
 
 @Composable
+private fun InfoLine(label: String, content: @Composable RowScope.() -> Unit) {
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(label, color=Muted, fontSize=10.sp, letterSpacing=1.5.sp, fontWeight=FontWeight.Bold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp),
+            Alignment.CenterVertically, content)
+    }
+}
+
+@Composable
 internal fun InteractiveInfo(api: Tmdb, film: Film, explore: (ExploreTarget) -> Unit) {
     var details by remember(film.catalogKey) { mutableStateOf<TitleDetails?>(null) }
     LaunchedEffect(film.catalogKey) {
@@ -31,15 +43,15 @@ internal fun InteractiveInfo(api: Tmdb, film: Film, explore: (ExploreTarget) -> 
     val data = details ?: return
     val shortcuts = remember(data,film) { data.shortcuts(film) }
     if (shortcuts.isNotEmpty() || data.facts.isNotBlank()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-            shortcuts.forEach { (name,target) -> Chip(name,size=13) { explore(target) } }
+        InfoLine("EXPLORE") {
+            shortcuts.forEach { (name,target) -> Chip(name,size=13,pill=true) { explore(target) } }
             if (data.facts.isNotBlank()) Copy(data.facts,13,Muted)
         }
     }
     if (data.links.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
+        InfoLine(if (data.links.any { it.collection }) "COLLECTION & CREDITS" else "CAST & CREW") {
             data.links.take(5).forEach { link ->
-                Chip(if (link.role == JobRole.CAST) link.name else link.label,size=13) {
+                Chip(if (link.role == JobRole.CAST) link.name else link.label,size=13,pill=true) {
                     explore(ExploreTarget(credit = link))
                 }
             }
@@ -68,7 +80,7 @@ internal fun ExploreBrowser(api: Tmdb, page: ExplorePage, watched: Set<String>,
     Column(Modifier.fillMaxSize().background(Ink)) {
         if (page.target.filters != null) {
             val anchor = remember { FocusRequester() }
-            Row(Modifier.padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal=ScreenInset,vertical=14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Chip("‹ Back",Modifier.focusRequester(anchor),click=back)
                 Copy("Discover   /   " + page.origin.name,18)
             }

@@ -45,7 +45,7 @@ internal fun SearchPad(nav: CatalogNav, queries: List<String>, clear: () -> Unit
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { nav.type(it) }
     }
-    Column(Modifier.width(262.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end=12.dp),
+    Column(Modifier.width(262.dp).fillMaxHeight().tvPanel().verticalScroll(rememberScrollState()).padding(8.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             Chip("Keyboard",Modifier.weight(1.33f),size=13) { system = true }

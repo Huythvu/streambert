@@ -60,13 +60,11 @@ internal fun TvSettings(autoplay: Boolean, toggleAutoplay: () -> Unit, account: 
             }
             else -> Choices("Settings   ·   $profile", listOf(
                 "TMDB connection and updates",
-                "Play next episode   " + state(autoplay),
-                "Auto priority   " + (sources[priority] ?: "Last working"),
-                "Subtitles   " + (languages[language] ?: language),
-                "Subtitle appearance",
-                "Ask who’s watching   " + state(chooser), "Customize Home rows",
-                "Audio   " + audioChoices[audio]
-            ), close, focus, "Playback preferences apply to this profile. The startup prompt applies to everyone on this TV.") {
+                "Play next episode", "Auto priority", "Subtitles", "Subtitle appearance",
+                "Ask who’s watching", "Customize Home rows", "Audio"
+            ), close, focus, "Playback preferences apply to this profile. The startup prompt applies to everyone on this TV.",
+                values = mapOf(1 to state(autoplay), 2 to (sources[priority] ?: "Last working"),
+                    3 to (languages[language] ?: language), 5 to state(chooser), 7 to audioChoices[audio])) {
                 focus = it
                 when (it) {
                     0 -> { close(); account() }
