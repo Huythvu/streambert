@@ -39,7 +39,7 @@ internal fun searchKey(text: String, key: KeyEvent): String? {
 
 @Composable
 internal fun SearchPad(nav: CatalogNav, queries: List<String>, clear: () -> Unit,
-                       focus: FocusRequester, genre: () -> Unit) {
+                       focus: FocusRequester, category: FocusRequester, genre: () -> Unit) {
     var system by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf(false) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -47,7 +47,7 @@ internal fun SearchPad(nav: CatalogNav, queries: List<String>, clear: () -> Unit
     }
     Column(Modifier.width(262.dp).fillMaxHeight().tvPanel().verticalScroll(rememberScrollState()).padding(8.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.focusProperties { up = category },horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             Chip("Keyboard",Modifier.weight(1.33f),size=13) { system = true }
             Chip("Voice",Modifier.weight(.95f),size=13) {
                 try {

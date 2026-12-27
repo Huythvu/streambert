@@ -277,7 +277,10 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         ArtBackdrop(movie,Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=ScreenInset,vertical=32.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, compact = true) { close() }
+            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusProperties {
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+            }, compact = true) { close() }
             Column(Modifier.fillMaxWidth(.62f),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 if (episode == null) Kicker("Feature film")
                 TitleMark(api,movie,if (episode == null) 76 else 64,if (movie.name.length > 30) 26 else 34)
@@ -346,6 +349,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
         return
     }
     val anchor = remember { FocusRequester() }
+    val entry = remember { FocusRequester() }
     BackHandler(enabled = !browsingHome) {
         if (nav.expanded != null) nav.collapse() else nav.navigate(Destination.HOME)
     }
@@ -355,11 +359,11 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     Box(Modifier.fillMaxSize().background(Ink)) {
         if (browsingHome) HomeBackdrop(nav, rows)
         Column(Modifier.fillMaxSize()) {
-            Masthead(nav,anchor,profiles) { dialog = "settings" }
+            Masthead(nav,anchor,if (browsingHome && (rows.isEmpty() || home.failure.isNotEmpty())) null else entry,profiles) { dialog = "settings" }
             if (browsingHome) {
-                HomeScreen(api,nav,home,rows,progressByKey,watchedKeys) { detail = it }
+                HomeScreen(api,nav,home,rows,progressByKey,watchedKeys,anchor,entry) { detail = it }
             } else if (source == Shelf.DISCOVER) {
-                LiveDiscover(api,nav.discover,anchor,progressByKey,watchedKeys) { detail = it }
+                LiveDiscover(api,nav.discover,anchor,progressByKey,watchedKeys,entry) { detail = it }
             } else {
                 val items = if (feed != null) feed.items else {
                     val titles = local[source] ?: rows[source].orEmpty()
@@ -372,7 +376,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 GridScreen(api,nav,items,feed,::load,watchedKeys,progressByKey,queries,{
                     searches.edit().clear().apply()
                     queries = emptyList()
-                },{ dialog = "clear" }, masthead=anchor) { item ->
+                },{ dialog = "clear" }, masthead=anchor, entry=entry) { item ->
                     if (source == Shelf.SEARCH && nav.query.isNotBlank()) {
                         queries = recentSearches(queries,nav.query)
                         val editor = searches.edit().clear()

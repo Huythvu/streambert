@@ -2,6 +2,17 @@
 
 ## Local 1.0.7-preview — Build 34
 
+- On a series with more seasons than fit onscreen, start at S1 E1. Up, Left,
+  Right, Down should visit Season 1, Back, Season 1, then Episode 1. Move to
+  Season 6 and repeat Up from its first episode. Check Left and Right from
+  a later episode return to that same episode without changing the season.
+- In the first Home row, move several posters over. Up should select Home
+  and Down should restore that poster. Check the same round trip between
+  the navigation bar and Discover filters, Library tabs and Search categories.
+- From the first row of results, Up should reach the active category or
+  Back on an expanded shelf. Left from the Search grid returns to the
+  keyboard. Check that Right at the end of a full grid row stays put.
+
 - Check Home on bright and dark artwork from normal viewing distance. The white
   focus ring should stay visible without changing poster size. Press Down then
   Right on several rows and check the row heading stays in place.

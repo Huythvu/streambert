@@ -58,8 +58,9 @@ internal fun Chip(name: String, modifier: Modifier = Modifier, active: Boolean =
 }
 
 @Composable
-internal fun Masthead(nav: CatalogNav, anchor: FocusRequester, profile: () -> Unit, settings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Ink.copy(.86f),Ink.copy(.60f))))
+internal fun Masthead(nav: CatalogNav, anchor: FocusRequester, entry: FocusRequester?, profile: () -> Unit, settings: () -> Unit) {
+    Row(Modifier.focusProperties { if (entry != null) down = entry }
+        .fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Ink.copy(.86f),Ink.copy(.60f))))
         .padding(horizontal = ScreenInset),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Canvas(Modifier.size(18.dp,22.dp)) {

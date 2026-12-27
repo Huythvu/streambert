@@ -41,6 +41,8 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
     var loading by remember { mutableStateOf(true) }
     val back = remember { FocusRequester() }
     val activeTab = remember { FocusRequester() }
+    val actions = remember { FocusRequester() }
+    val retry = remember { FocusRequester() }
     val cursors = remember { mutableMapOf<Int,Int>().apply { initial?.let { put(it.season,it.number) } } }
     var enter by remember { mutableStateOf(true) }
     var onBack by remember { mutableStateOf(false) }
@@ -94,18 +96,41 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
         episodes.indexOfFirst { it.number == cursors[shown] }.coerceAtLeast(0)
     }
     LaunchedEffect(ready,shown,enter) {
-        if (ready) list.scrollToItem(index)
-        else if (!loading) enter = false
+        if (ready) {
+            // Moving sideways and back should not reposition an already visible episode.
+            if (list.layoutInfo.visibleItemsInfo.none { it.key == episodes[index].code }) {
+                list.scrollToItem(index)
+            }
+        } else if (!loading) enter = false
+    }
+    // Enter the episode list through its cursor, even when it is scrolled.
+    val intoEpisodes = Modifier.onPreviewKeyEvent {
+        if (it.key != Key.DirectionRight || it.type != KeyEventType.KeyDown) false
+        else {
+            when {
+                ready -> enter = true
+                error.isNotEmpty() -> retry.requestFocus()
+                season != null -> activeTab.requestFocus()
+            }
+            true
+        }
     }
     ArtBackdrop(show, Modifier.fillMaxSize())
     Row(Modifier.fillMaxSize().padding(horizontal=ScreenInset,vertical=28.dp),
         horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         Column(Modifier.weight(.57f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back).onFocusChanged {
-                if (onBack && !it.isFocused) enter = false
-                onBack = it.isFocused
-            }, compact = true, click = close)
+            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back)
+                .focusProperties {
+                    right = when {
+                        season != null -> activeTab
+                        error.isNotEmpty() -> retry
+                        else -> FocusRequester.Cancel
+                    }
+                }.onFocusChanged {
+                    if ((onBack && !it.isFocused) || (it.isFocused && season != null)) enter = false
+                    onBack = it.isFocused
+                }, compact = true, click = close)
             Spacer(Modifier.height(12.dp))
             TitleMark(api,show,72,28)
             val count = seasons.count { it.number > 0 }
@@ -123,11 +148,11 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
             InteractiveInfo(api,show,explore)
             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 Action(if (saved) "Saved" else "Watchlist", if (saved) Icons.Default.Check else Icons.Default.Add, click = toggleSaved)
-                Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, click = toggleFavorite)
+                Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, intoEpisodes.focusRequester(actions), click = toggleFavorite)
             }
             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 InfoAction(api,show,explore)
-                Action("More like this",Icons.Default.Star,click=related)
+                Action("More like this",Icons.Default.Star,intoEpisodes,click=related)
             }
         }
         Column(Modifier.weight(.43f).fillMaxHeight().tvPanel(.87f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -139,6 +164,11 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                     }
                     val selected = season == tab.number
                     Chip(tab.name,Modifier.then(if (selected) Modifier.focusRequester(activeTab) else Modifier)
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            if (tab == seasons.first()) left = back
+                            if (tab == seasons.last()) right = FocusRequester.Cancel
+                        }
                         .onFocusChanged {
                             if (it.isFocused && season != tab.number) {
                                 enter = false
@@ -158,7 +188,7 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                 loading -> Label("Loading episodes…", 17)
                 error.isNotEmpty() -> {
                     Label(error, 16)
-                    Action("Retry", Icons.Default.Refresh) { back.requestFocus(); enter = true; loading = true; revision++ }
+                    Action("Retry", Icons.Default.Refresh, Modifier.focusRequester(retry)) { back.requestFocus(); enter = true; loading = true; revision++ }
                 }
                 episodes.isEmpty() -> Label("No episodes available yet.", 16)
                 ready -> LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(9.dp),
@@ -180,7 +210,12 @@ internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: Li
                                         cursors[e.season] = e.number
                                         highlight(e)
                                     }
-                                }.focusProperties { if (i == 0) up = activeTab }) {
+                                }.focusProperties {
+                                    if (i == 0) up = activeTab
+                                    if (i == episodes.lastIndex) down = FocusRequester.Cancel
+                                    left = actions
+                                    right = FocusRequester.Cancel
+                                }) {
                             Row(Modifier.fillMaxWidth().padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                                 Box(Modifier.size(98.dp, 62.dp).clip(TileShape).background(Color.Black)) {

@@ -23,8 +23,9 @@ private const val COLUMNS = 5
 
 @Composable
 internal fun LiveDiscover(api: Tmdb, state: DiscoverState, anchor: FocusRequester,
-                          progress: Map<String,WatchProgress>, watched: Set<String>, open: (Film) -> Unit) {
-    val rail = remember { FocusRequester() }
+                          progress: Map<String,WatchProgress>, watched: Set<String>, entry: FocusRequester? = null,
+                          open: (Film) -> Unit) {
+    val rail = entry ?: remember { FocusRequester() }
     val panel = state.panel
     val f = state.selected
     val genres = state.genres[f.tv]
@@ -84,7 +85,7 @@ internal fun LiveDiscover(api: Tmdb, state: DiscoverState, anchor: FocusRequeste
                     KeyEvent.KEYCODE_DPAD_DOWN -> move(state.cursor+1)
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
                         enter = false
-                        if (panel == Facet.ROOT) anchor.requestFocus() else state.closePanel()
+                        if (panel != Facet.ROOT) state.closePanel()
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (state.error.isNotBlank() && !ready) retry++ else enter = true
@@ -230,7 +231,11 @@ private fun DiscoverGrid(state: DiscoverState, result: DiscoverResults, ready: B
             }
             Poster(remember(film) { CatalogItem.Title(film) },Modifier.fillMaxWidth().aspectRatio(.68f)
                 .then(if (restore) Modifier.focusRequester(target) else Modifier)
-                .focusProperties { canFocus = browsing },
+                .focusProperties {
+                    canFocus = browsing
+                    if (i % COLUMNS == COLUMNS - 1 || i == result.films.lastIndex) right = FocusRequester.Cancel
+                    if (i / COLUMNS == result.films.lastIndex / COLUMNS) down = FocusRequester.Cancel
+                },
                 progress[film.key], !film.series && film.catalogKey in watched, focus={ state.index = i }) {
                 if (ready) open(film)
             }

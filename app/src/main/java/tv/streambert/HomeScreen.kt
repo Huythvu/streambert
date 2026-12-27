@@ -136,7 +136,8 @@ private fun HomeRows(modifier: Modifier, scroll: LazyListState, shelves: List<Sh
 
 @Composable
 internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
-                       recent: Map<String,WatchProgress>, watched: Set<String>, open: (Film) -> Unit) {
+                       recent: Map<String,WatchProgress>, watched: Set<String>,
+                       anchor: FocusRequester, entry: FocusRequester, open: (Film) -> Unit) {
     val source = nav.homeSource?.takeIf { it in rows } ?: rows.keys.firstOrNull()
     val focus = remember { FocusRequester() }
     val rowIndex = rows.keys.indexOf(source).coerceAtLeast(0)
@@ -153,6 +154,10 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
         HomeRows(Modifier.weight(1f),scroll,rows.keys.toList()) { row ->
             val items = rows.getValue(row)
             val wide = row == Shelf.CONTINUE
+            val top = row == rows.keys.first()
+            // Only observe each poster's own selection, not every horizontal move.
+            var seeAll by remember { mutableStateOf(false) }
+            val topEdge = if (top && home.failure.isEmpty()) Modifier.focusProperties { up = anchor } else Modifier
             val initial = remember { if (row == source) (nav.homeIndex(row,items)-2).coerceAtLeast(0) else 0 }
             val state = rememberLazyListState(initial)
             Row(Modifier.fillMaxWidth().padding(horizontal=ScreenInset),verticalAlignment=Alignment.CenterVertically) {
@@ -175,16 +180,23 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
                         focus.requestFocus()
                         restore = false
                     }
+                    val current = top && remember(row, i, items) {
+                        derivedStateOf { !seeAll && nav.homeIndex(row,items) == i }
+                    }.value
                     Poster(remember(item) { CatalogItem.Title(item) },Modifier.size(width.dp,height.dp)
+                        .then(topEdge)
+                        .then(if (current) Modifier.focusRequester(entry) else Modifier)
                         .then(if (target) Modifier.focusRequester(focus) else Modifier),
                         recent[item.key], !item.series && item.catalogKey in watched, wide, focus={
+                            seeAll = false
                             nav.homeSource = row
                             nav.positions[row] = i
                             nav.homeKeys[row] = item.catalogKey
                         }) { open(item) }
                 }
-                item { Chip("See all  ›", Modifier.size(width.dp,height.dp).onFocusChanged {
-                    if (it.isFocused) nav.homeSource = row
+                item { Chip("See all  ›", Modifier.size(width.dp,height.dp).then(topEdge)
+                    .then(if (top && seeAll) Modifier.focusRequester(entry) else Modifier).onFocusChanged {
+                    if (it.isFocused) { seeAll = true; nav.homeSource = row }
                 }) { nav.expanded = row } }
             }
         }

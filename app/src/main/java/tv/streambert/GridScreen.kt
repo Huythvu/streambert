@@ -62,10 +62,12 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                         load: suspend () -> Unit, watched: Set<String>, progress: Map<String,WatchProgress>,
                         queries: List<String>, clearSearch: () -> Unit, clearHistory: () -> Unit,
                         closeExpanded: () -> Unit = { nav.collapse() },
-                        masthead: FocusRequester? = null, open: (CatalogItem) -> Unit) {
+                        masthead: FocusRequester? = null, entry: FocusRequester? = null,
+                        open: (CatalogItem) -> Unit) {
     val search = nav.tab == Destination.SEARCH && nav.expanded == null
     val library = nav.tab == Destination.LIBRARY && nav.expanded == null
-    val first = remember { FocusRequester() }
+    val first = if (search) remember { FocusRequester() } else entry ?: remember { FocusRequester() }
+    val category = remember { FocusRequester() }
     val target = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val cols = 5
@@ -124,7 +126,10 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
         when {
             nav.expanded != null -> Row(verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Chip("‹  Back",Modifier.focusRequester(first),click=closeExpanded)
+                Chip("‹  Back",Modifier.focusRequester(first).focusProperties {
+                    if (masthead != null) up = masthead
+                    right = FocusRequester.Cancel
+                },click=closeExpanded)
                 Copy(nav.person?.name ?: nav.related?.let { "More like " + it.name } ?: nav.source.heading,22,weight=FontWeight.Bold)
             }
             search -> Row(topRow,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -134,7 +139,9 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                     Copy(nav.query.takeLast(20).ifEmpty { "Search" },21,weight=FontWeight.Bold)
                 }
                 SearchKind.entries.forEach { kind ->
-                    Chip(kind.label, active=nav.kind==kind) { nav.kind=kind }
+                    Chip(kind.label, if (nav.kind == kind) Modifier.focusRequester(category)
+                        .then(if (entry != null) Modifier.focusRequester(entry) else Modifier) else Modifier,
+                        active=nav.kind==kind) { nav.kind=kind }
                 }
             }
             library -> Row(topRow,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -149,7 +156,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
             }
         }
         Row(Modifier.weight(1f), horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            if (search) SearchPad(nav, queries, clearSearch, first) {
+            if (search) SearchPad(nav, queries, clearSearch, first, category) {
                 nav.discover.openGenres()
                 nav.navigate(Destination.DISCOVER)
             }
@@ -199,7 +206,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                                 nav.library == Shelf.WATCHED -> "Titles you finish or mark as watched appear here."
                                 else -> "Your viewing history will appear here."
                             },15,Muted,3)
-                            if (library) Chip("Explore titles") { nav.navigate(Destination.DISCOVER) }
+                            if (library) Chip("Explore titles", Modifier.focusProperties { up = first }) { nav.navigate(Destination.DISCOVER) }
                         }
                     }
                 }
@@ -209,6 +216,12 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
                     itemsIndexed(items,key={ _, item -> item.key }) { i,item ->
                         val film = (item as? CatalogItem.Title)?.film
                         Poster(item,Modifier.fillMaxWidth().aspectRatio(.68f)
+                            .focusProperties {
+                                if (i < cols && feed?.error.isNullOrEmpty()) up = if (search) category else first
+                                if (i % cols == 0) left = if (search) first else FocusRequester.Cancel
+                                if (i % cols == cols - 1 || i == items.lastIndex) right = FocusRequester.Cancel
+                                if (i / cols == items.lastIndex / cols) down = FocusRequester.Cancel
+                            }
                             .then(if (i==index) Modifier.focusRequester(target) else Modifier),
                             progress[item.key],film != null && film.key in watched,focus={
                                 nav.selected[pageId]=focusKey(item)

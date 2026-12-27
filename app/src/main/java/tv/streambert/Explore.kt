@@ -80,11 +80,15 @@ internal fun ExploreBrowser(api: Tmdb, page: ExplorePage, watched: Set<String>,
     Column(Modifier.fillMaxSize().background(Ink)) {
         if (page.target.filters != null) {
             val anchor = remember { FocusRequester() }
+            val rail = remember { FocusRequester() }
             Row(Modifier.padding(horizontal=ScreenInset,vertical=14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Chip("‹ Back",Modifier.focusRequester(anchor),click=back)
+                Chip("‹ Back",Modifier.focusRequester(anchor).focusProperties {
+                    down = rail
+                    right = FocusRequester.Cancel
+                },click=back)
                 Copy("Discover   /   " + page.origin.name,18)
             }
-            LiveDiscover(api,nav.discover,anchor,progress,watched,open)
+            LiveDiscover(api,nav.discover,anchor,progress,watched,rail,open)
         } else {
             val feed = page.feed
             suspend fun load() {
