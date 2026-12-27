@@ -90,12 +90,8 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
     }.filterValues { it.isNotEmpty() }
     val progressByKey = remember(recent) { recent.associateBy { it.film.key } }
 
-    fun recommendations(title: Film) {
-        nav.related = title.copy(episode = null)
-        nav.person = null
-        nav.expanded = Shelf.RELATED
-        detail = null
-    }
+    val pages = remember { mutableStateListOf<ExplorePage>() }
+    var restored by remember { mutableStateOf<Film?>(null) }
     var autoplay by remember { mutableStateOf(playback.getBoolean("autoplay", false)) }
     fun closeDialog() { dialog = "" }
     when (dialog) {
@@ -251,9 +247,13 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
             return
         }
         val back = remember { FocusRequester() }
-        var selectedEpisode by remember(movie.catalogKey) { mutableStateOf<Episode?>(null) }
-        fun openTitle(title: Film) {
-            detail = title
+        var selectedEpisode by remember(movie.catalogKey) {
+            mutableStateOf(restored?.takeIf { it.catalogKey == movie.catalogKey }?.episode)
+        }
+        fun explore(target: ExploreTarget) {
+            if (pages.size == 4) pages.removeAt(0)
+            pages.add(ExplorePage(movie, target, selectedEpisode))
+            detail = null
         }
         fun close() {
             if (episode != null) {
@@ -261,12 +261,13 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 detail = movie.copy(episode = null)
                 return
             }
+            restored = null
             detail = null
         }
         BackHandler { close() }
         if (movie.series && episode == null) {
             val last = continuing.firstOrNull { it.catalogKey == movie.catalogKey }?.episode
-            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { recommendations(movie) }, watchedKeys, ::close, ::openTitle) {
+            SeriesBrowser(api, movie, selectedEpisode ?: last, recent, added, ::toggleSaved, favorite, ::toggleFavorite, { explore(ExploreTarget()) }, watchedKeys, ::close, ::explore, { selectedEpisode = it }) {
                 selectedEpisode = it
                 detail = movie.copy(episode = it)
             }
@@ -283,7 +284,7 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 Metadata(movie)
                 episode?.let { Copy(it.title,19) }
                 Copy(episode?.overview?.ifBlank { movie.summary } ?: movie.summary,15,Color(0xffdedfe4),4)
-                ExtraInfo(api,movie)
+                InteractiveInfo(api,movie,::explore)
             }
             if (progress != null) {
                 Column(Modifier.fillMaxWidth(.56f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -311,10 +312,10 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                     libraryVersion++
                     recent = history.read()
                 }
-                InfoAction(api, movie, ::openTitle)
-                Action("More like this", Icons.Default.Star) { recommendations(movie) }
+                InfoAction(api, movie, ::explore)
+                Action("More like this", Icons.Default.Star) { explore(ExploreTarget()) }
             }
-            if (nav.source == Shelf.HISTORY) Action(if (episode == null) "Remove from history"
+            if (pages.isEmpty() && nav.source == Shelf.HISTORY) Action(if (episode == null) "Remove from history"
                 else "Remove this episode from history", Icons.Default.Delete) {
                 history.forget(movie)
                 libraryVersion++
@@ -328,6 +329,17 @@ private fun BrowseCatalog(api: Tmdb, first: List<Film>?, settings: () -> Unit, p
                 libraryVersion++
                 recent = history.read()
             }
+        }
+        return
+    }
+    val page = pages.lastOrNull()
+    if (page != null) {
+        key(page) {
+            ExploreBrowser(api, page, watchedKeys, progressByKey, back = {
+                pages.removeAt(pages.lastIndex)
+                restored = page.origin.copy(episode = page.cursor)
+                detail = page.origin
+            }) { restored = null; detail = it }
         }
         return
     }

@@ -19,11 +19,21 @@ import androidx.compose.ui.unit.*
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
+import androidx.compose.ui.input.key.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val seasonIo = Dispatchers.IO.limitedParallelism(2)
+
+internal suspend fun previewEpisodes(season: Int, immediate: Boolean, fetch: (Int) -> List<Episode>): List<Episode> {
+    if (!immediate) delay(260)
+    return runInterruptible(seasonIo) { fetch(season) }
+}
 
 @Composable
-fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchProgress>,
+internal fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchProgress>,
                   saved: Boolean, toggleSaved: () -> Unit, favorite: Boolean, toggleFavorite: () -> Unit,
-                  related: () -> Unit, watchedKeys: Set<String>, close: () -> Unit, openTitle: (Film) -> Unit, open: (Episode) -> Unit) {
+                  related: () -> Unit, watchedKeys: Set<String>, close: () -> Unit, explore: (ExploreTarget) -> Unit,
+                  highlight: (Episode) -> Unit, open: (Episode) -> Unit) {
     var seasons by remember { mutableStateOf(emptyList<Season>()) }
     var season by remember { mutableStateOf<Int?>(null) }
     var episodes by remember { mutableStateOf(emptyList<Episode>()) }
@@ -31,7 +41,11 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
     var revision by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     val back = remember { FocusRequester() }
-    val first = remember { FocusRequester() }
+    val activeTab = remember { FocusRequester() }
+    val cursors = remember { mutableMapOf<Int,Int>().apply { initial?.let { put(it.season,it.number) } } }
+    var enter by remember { mutableStateOf(true) }
+    var onBack by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf<Int?>(null) }
     val list = rememberLazyListState()
     val tabs = rememberLazyListState()
     val resume = remember(history, show.id) {
@@ -39,28 +53,50 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
     }
     LaunchedEffect(Unit) { back.requestFocus() }
     LaunchedEffect(revision) {
+        if (seasons.isNotEmpty()) return@LaunchedEffect
         loading = true
         error = ""
-        episodes = emptyList()
         try {
-            if (seasons.isEmpty()) seasons = withContext(Dispatchers.IO) { api.seasons(show.id) }
-            val chosen = season ?: seasons.firstOrNull { it.number == initial?.season }?.number
-                ?: seasons.firstOrNull()?.number ?: return@LaunchedEffect
-            season = chosen
-            if (revision == 0) tabs.scrollToItem(seasons.indexOfFirst { it.number == chosen })
-            episodes = withContext(Dispatchers.IO) { api.episodes(show.id, chosen) }
+            seasons = withContext(Dispatchers.IO) { api.seasons(show.id) }
+            val index = seasons.indexOfFirst { it.number == initial?.season }.coerceAtLeast(0)
+            if (seasons.isEmpty()) loading = false
+            else {
+                season = seasons[index].number
+                tabs.scrollToItem(index)
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            loading = false
             error = friendlyError(e)
-        } finally { if (isActive) loading = false }
-    }
-    val index = episodes.indexOfFirst { it.season == initial?.season && it.number == initial.number }.coerceAtLeast(0)
-    LaunchedEffect(loading, revision) {
-        if (!loading && episodes.isNotEmpty()) {
-            list.scrollToItem(index)
-            withFrameNanos { }
-            if (list.layoutInfo.visibleItemsInfo.any { it.index == index }) first.requestFocus()
         }
+    }
+    LaunchedEffect(season,revision) {
+        val requested = season ?: return@LaunchedEffect
+        error = ""
+        if (shown == requested) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        try {
+            val result = previewEpisodes(requested,enter) { api.episodes(show.id,it) }
+            ensureActive()
+            if (season != requested) return@LaunchedEffect
+            episodes = result
+            shown = requested
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            ensureActive()
+            error = friendlyError(e)
+        } finally { if (isActive && season == requested) loading = false }
+    }
+    val ready = !loading && season == shown && episodes.isNotEmpty()
+    val index = remember(shown,episodes,enter) {
+        episodes.indexOfFirst { it.number == cursors[shown] }.coerceAtLeast(0)
+    }
+    LaunchedEffect(ready,shown,enter) {
+        if (ready) list.scrollToItem(index)
+        else if (!loading) enter = false
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         AsyncImage(show.image(true),null,Modifier.fillMaxWidth(.7f).height(315.dp),
@@ -73,7 +109,10 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
         horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         Column(Modifier.weight(.49f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back), compact = true, click = close)
+            Action("Back", Icons.AutoMirrored.Filled.ArrowBack, Modifier.focusRequester(back).onFocusChanged {
+                if (onBack && !it.isFocused) enter = false
+                onBack = it.isFocused
+            }, compact = true, click = close)
             Spacer(Modifier.height(47.dp))
             TitleMark(api,show,64,28)
             val count = seasons.count { it.number > 0 }
@@ -88,40 +127,67 @@ fun SeriesBrowser(api: Tmdb, show: Film, initial: Episode?, history: List<WatchP
             }
             Text(show.summary, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3,
                 overflow = TextOverflow.Ellipsis, color = Color.White.copy(.84f))
-            ExtraInfo(api,show,true)
+            InteractiveInfo(api,show,explore)
             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                 Action(if (saved) "Saved" else "Watchlist", if (saved) Icons.Default.Check else Icons.Default.Add, click = toggleSaved)
                 Action(if (favorite) "Favorited" else "Favorite", Icons.Default.Favorite, click = toggleFavorite)
             }
             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                InfoAction(api,show,openTitle)
+                InfoAction(api,show,explore)
                 Action("More like this",Icons.Default.Star,click=related)
             }
         }
         Column(Modifier.weight(.51f).fillMaxHeight().background(Color(0xe611151d),RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
                 items(seasons, key = { it.number }) { tab ->
-                    Chip(tab.name,active = season == tab.number) {
-                        season = tab.number
-                        loading = true
-                        revision++
+                    fun enterSeason() {
+                        enter = true
+                        if (error.isNotEmpty()) { loading = true; revision++ }
                     }
+                    val selected = season == tab.number
+                    Chip(tab.name,Modifier.then(if (selected) Modifier.focusRequester(activeTab) else Modifier)
+                        .onFocusChanged {
+                            if (it.isFocused && season != tab.number) {
+                                enter = false
+                                loading = true
+                                season = tab.number
+                            }
+                        }.onPreviewKeyEvent {
+                            if (it.key != Key.DirectionDown) false
+                            else {
+                                if (it.type == KeyEventType.KeyDown) enterSeason()
+                                true
+                            }
+                        },active = selected) { enterSeason() }
                 }
             }
             when {
                 loading -> Label("Loading episodes…", 17)
                 error.isNotEmpty() -> {
                     Label(error, 16)
-                    Action("Retry", Icons.Default.Refresh) { loading = true; revision++ }
+                    Action("Retry", Icons.Default.Refresh) { back.requestFocus(); enter = true; loading = true; revision++ }
                 }
                 episodes.isEmpty() -> Label("No episodes available yet.", 16)
-                else -> LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(9.dp),
+                ready -> LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(9.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     itemsIndexed(episodes, key = { _, e -> e.code }) { i, e ->
                         val progress = resume[e.code]
                         val watched = remember(show.id,e.code) { show.copy(episode = e).key } in watchedKeys
+                        val focus = remember { FocusRequester() }
+                        if (enter && i == index) LaunchedEffect(e.code) {
+                            if (enter && shown == season) {
+                                focus.requestFocus()
+                                enter = false
+                            }
+                        }
                         Card(onClick = { if (!e.upcoming) open(e) },
-                            modifier = Modifier.fillMaxWidth().then(if (i == index) Modifier.focusRequester(first) else Modifier),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        cursors[e.season] = e.number
+                                        highlight(e)
+                                    }
+                                }.focusProperties { if (i == 0) up = activeTab },
                             scale = CardDefaults.scale(focusedScale = 1.02f),
                             border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White),
                                 shape = RoundedCornerShape(8.dp)))) {

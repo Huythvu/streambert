@@ -1,5 +1,18 @@
 # Streambert TV review
 
+## Local 1.0.6-preview — Build 33
+
+- On a movie, go up from Play and choose a genre, year or language. Check
+  the filter in Discover, refine it and open a result. Back should retrace
+  the grid, filters and original title without changing the main Discover tab.
+- Open a director, cast member or collection. Check the posters and Back
+  navigation. Cast & info includes additional credits and the trailer when available.
+- On a series, move up from episode one. Hold Right through several seasons,
+  pause on a tab and check the new episodes appear without OK. Down or OK
+  should enter the season. Revisit a season to check its last focused episode.
+- Check a long season on the Sony TV for remote response and artwork loading.
+  Try a network interruption, then retry. Confirm unaired episodes stay unavailable.
+
 ## Local 1.0.5-preview — Build 32
 
 - Cold-start several times with the network available. The first banner, poster focus

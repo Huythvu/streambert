@@ -9,18 +9,30 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
-internal data class Credit(val id: Int, val name: String, val collection: Boolean = false)
+internal enum class JobRole(val label: String) { CAST("Cast"), DIRECTOR("Director"), CREATOR("Creator") }
+internal data class Credit(val id: Int, val name: String, val collection: Boolean = false,
+                           val role: JobRole = JobRole.CAST) {
+    val label get() = if (collection) name else "${role.label}   ·   $name"
+}
 
 private fun JSONObject.objects(key: String): List<JSONObject> {
     val items = optJSONArray(key) ?: return emptyList()
     return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
 }
 
-internal data class TitleDetails(val info: String, val links: List<Credit>, val trailer: String?) {
+internal data class TitleDetails(val info: String, val links: List<Credit>, val trailer: String?,
+                                 val genres: List<Genre>, val language: String?, val facts: String) {
     companion object {
         fun read(data: JSONObject): TitleDetails {
             val credits = data.optJSONObject("credits") ?: JSONObject()
-            val genres = data.objects("genres").map { it.optString("name") }.take(4)
+            val genreData = data.objects("genres")
+            val genres = genreData.map { it.optString("name","").trim() }.filter { it.isNotBlank() }.take(4)
+            val choices = genreData.mapNotNull {
+                val id = it.optInt("id")
+                val name = it.optString("name","").trim()
+                if (id > 0 && name.isNotEmpty()) Genre(id,name) else null
+            }.distinctBy { it.id }
+            val language = data.optString("original_language","").takeIf { it in discoverLanguages }
             val directors = credits.objects("crew").filter { it.optString("job") == "Director" }
             val makers = directors.ifEmpty { data.objects("created_by") }.map { it.optString("name") }.take(3)
             val runtime = data.optInt("runtime").takeIf { it > 0 }?.let { "$it min" }
@@ -37,60 +49,45 @@ internal data class TitleDetails(val info: String, val links: List<Credit>, val 
                 it.optString("type") == "Trailer" && it.optString("site") == "YouTube" &&
                     it.optBoolean("official") && it.optString("key").matches(Regex("[A-Za-z0-9_-]{11}"))
             }?.optString("key")
-            return TitleDetails(info, listOfNotNull(collection) + cast, trailer)
+            val makersLinks = (directors.mapNotNull { credit(it)?.copy(role=JobRole.DIRECTOR) } +
+                data.objects("created_by").mapNotNull { credit(it)?.copy(role=JobRole.CREATOR) })
+                .distinctBy { it.role to it.id }.take(6)
+            val facts = listOfNotNull(runtime,data.optString("status","").takeIf { it.isNotBlank() })
+                .joinToString("   ·   ")
+            return TitleDetails(info, listOfNotNull(collection) + makersLinks + cast, trailer, choices, language, facts)
         }
     }
 }
 
 @Composable
-internal fun InfoAction(api: Tmdb, film: Film, open: (Film) -> Unit) {
+internal fun InfoAction(api: Tmdb, film: Film, explore: (ExploreTarget) -> Unit) {
     val context = LocalContext.current
     var visible by remember(film.catalogKey) { mutableStateOf(false) }
     Action("Cast & info", Icons.Default.Info) { visible = true }
     if (!visible) return
     var details by remember { mutableStateOf<TitleDetails?>(null) }
-    var selected by remember { mutableStateOf<Credit?>(null) }
-    var works by remember { mutableStateOf<List<Film>?>(null) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var index by remember { mutableIntStateOf(0) }
-    fun back() {
-        error = ""
-        if (selected == null) visible = false else {
-            selected = null
-            works = null
-        }
-    }
-    LaunchedEffect(selected, retry) {
-        val link = selected
+    fun back() { visible = false }
+    LaunchedEffect(retry) {
         try {
-            if (link != null) works = withContext(Dispatchers.IO) { api.works(link) }
-            else if (details == null) details = withContext(Dispatchers.IO) { api.details(film) }
+            details = withContext(Dispatchers.IO) { api.details(film) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             error = friendlyError(e)
         }
     }
     val data = details
-    val link = selected
-    val titles = works
     when {
         error.isNotEmpty() -> Choices("Couldn’t load details", listOf("Retry", "Back"), ::back, note = error) {
             if (it == 0) { error = ""; retry++ } else back()
         }
-        data == null || (link != null && titles == null) ->
-            Choices("Loading…", listOf("Cancel"), ::back) { back() }
-        link != null && titles != null -> {
-            val labels = titles.map { (if (it.series) "TV" else "Movie") + "   " + it.year + "   " + it.name }
-            Choices(link.name.take(35), labels.ifEmpty { listOf("Back") }, ::back,
-                note = if (labels.isEmpty()) "No titles available." else "") { i ->
-                if (titles.isEmpty()) back() else { visible = false; open(titles[i]) }
-            }
-        }
+        data == null -> Choices("Loading…", listOf("Cancel"), ::back) { back() }
         else -> {
             val trailer = data.trailer
             val labels = listOfNotNull(trailer?.let { "Official trailer   ·   YouTube" }) +
-                data.links.map { if (it.collection) it.name else "Cast   ·   " + it.name }
+                data.links.map { it.label }
             Choices(film.name.take(38), labels.ifEmpty { listOf("Back") }, ::back, index,
                 data.info.ifBlank { "No additional details available." }) { i ->
                 index = i
@@ -101,7 +98,7 @@ internal fun InfoAction(api: Tmdb, film: Film, open: (Film) -> Unit) {
                     } catch (_: android.content.ActivityNotFoundException) {
                         android.widget.Toast.makeText(context, "Install YouTube to open trailers.", android.widget.Toast.LENGTH_LONG).show()
                     }
-                    else -> selected = data.links[if (trailer == null) i else i - 1]
+                    else -> explore(ExploreTarget(credit = data.links[if (trailer == null) i else i - 1]))
                 }
             }
         }

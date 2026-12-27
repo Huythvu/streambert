@@ -134,6 +134,7 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
     private val seasonCache = MetadataCache<Int,List<Season>>(16,300_000)
     private val episodeCache = MetadataCache<Pair<Int,Int>,List<Episode>>(8,300_000)
     private val relatedCache = MetadataCache<String,List<Film>>(8,300_000)
+    private val worksCache = MetadataCache<Credit,List<Film>>(5,300_000)
     private val logos = MetadataCache<String,String?>(100,1_800_000)
     internal fun imdbId(film: Film): String? {
         film.imdbId?.takeIf { it.matches(IMDB_ID) }?.let { return it }
@@ -239,13 +240,23 @@ class Tmdb(private val token: String, private val get: (String, String) -> Strin
         TitleDetails.read(JSONObject(get(path, token)))
     }
 
-    internal fun works(item: Credit): List<Film> {
+    internal fun works(item: Credit): List<Film> = worksCache.get(item) {
         require(item.id > 0)
         val path = if (item.collection) "collection/${item.id}" else "person/${item.id}/combined_credits"
-        val list = JSONObject(get("$path?language=en-US", token))
-            .getJSONArray(if (item.collection) "parts" else "cast")
-        val results = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-        return (if (item.collection) results.sortedBy { it.optString("release_date", "9999") }
+        val group = when {
+            item.collection -> "parts"
+            item.role == JobRole.CAST -> "cast"
+            else -> "crew"
+        }
+        val list = JSONObject(get("$path?language=en-US", token)).getJSONArray(group)
+        val results = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.filter {
+            when (item.role) {
+                JobRole.CAST -> true
+                JobRole.DIRECTOR -> it.optString("job") == "Director"
+                JobRole.CREATOR -> it.optString("job") == "Creator"
+            }
+        }
+        (if (item.collection) results.sortedBy { it.optString("release_date", "9999") }
                 else results.sortedByDescending { it.optDouble("popularity", 0.0) })
             .mapNotNull { Film.read(it) }.distinctBy { it.catalogKey }.take(100)
     }

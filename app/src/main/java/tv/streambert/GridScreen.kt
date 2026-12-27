@@ -61,7 +61,7 @@ private fun SidePreview(api: Tmdb, item: CatalogItem) {
 internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, feed: CatalogFeed?,
                         load: suspend () -> Unit, watched: Set<String>, progress: Map<String,WatchProgress>,
                         queries: List<String>, clearSearch: () -> Unit, clearHistory: () -> Unit,
-                        open: (CatalogItem) -> Unit) {
+                        closeExpanded: () -> Unit = { nav.collapse() }, open: (CatalogItem) -> Unit) {
     val search = nav.tab == Destination.SEARCH && nav.expanded == null
     val library = nav.tab == Destination.LIBRARY && nav.expanded == null
     val first = remember { FocusRequester() }
@@ -117,7 +117,7 @@ internal fun GridScreen(api: Tmdb, nav: CatalogNav, items: List<CatalogItem>, fe
         when {
             nav.expanded != null -> Row(verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Chip("‹  Back",Modifier.focusRequester(first)) { nav.collapse() }
+                Chip("‹  Back",Modifier.focusRequester(first),click=closeExpanded)
                 Copy(nav.person?.name ?: nav.related?.let { "More like " + it.name } ?: nav.source.heading,22,weight=FontWeight.Bold)
             }
             search -> Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
