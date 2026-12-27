@@ -1,6 +1,8 @@
 package tv.streambert
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,6 +108,32 @@ internal fun LoadHome(api: Tmdb, home: HomeData, history: List<Film>, liked: Lis
     }
 }
 
+// The vertical list follows category changes only. A poster gaining focus
+// still needs the platform's normal horizontal scrolling inside its row.
+@OptIn(ExperimentalFoundationApi::class)
+private object HomeVerticalScroll : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeRows(modifier: Modifier, scroll: LazyListState, shelves: List<Shelf>,
+                     content: @Composable (Shelf) -> Unit) {
+    val horizontal = LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides HomeVerticalScroll) {
+        LazyColumn(modifier, state = scroll, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(shelves, key = { it.name }) { shelf ->
+                CompositionLocalProvider(LocalBringIntoViewSpec provides horizontal) {
+                    // Reserve space below the last shelf so it can align like every other row.
+                    Column(if (shelf == shelves.last()) Modifier.fillParentMaxHeight() else Modifier) {
+                        content(shelf)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
                        recent: Map<String,WatchProgress>, watched: Set<String>, open: (Film) -> Unit) {
@@ -113,58 +141,51 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
     val focus = remember { FocusRequester() }
     val rowIndex = rows.keys.indexOf(source).coerceAtLeast(0)
     val scroll = rememberLazyListState(rowIndex)
-    val scope = rememberCoroutineScope()
     var restore by remember { mutableStateOf(true) }
-    // A faster optional feed can arrive before Trending. Keep the focused row
-    // visible if other rows are inserted above it during startup.
     LaunchedEffect(source,rowIndex) {
-        if (source != null && (restore || scroll.layoutInfo.visibleItemsInfo.none { it.index == rowIndex }))
-            scroll.scrollToItem(rowIndex)
+        if (source != null) scroll.scrollToItem(rowIndex)
     }
     Column(Modifier.fillMaxSize()) {
         HomeHeader(api,nav,home,source,rows[source].orEmpty())
         if (rows.isEmpty() && home.failure.isEmpty()) {
             Box(Modifier.padding(horizontal=30.dp)) { PosterSkeletons(7) }
         }
-        LazyColumn(Modifier.weight(1f),state=scroll,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            items(rows.keys.toList(), key = { it.name }) { row ->
-                val items = rows.getValue(row)
-                Column {
-                    val wide = row == Shelf.CONTINUE
-                    val initial = remember { if (row == source) (nav.homeIndex(row,items)-2).coerceAtLeast(0) else 0 }
-                    val state = rememberLazyListState(initial)
-                    Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Copy(if (row == Shelf.BECAUSE) "Because you watched " + home.reason else row.heading,
-                            18,weight=FontWeight.Bold,modifier=Modifier.widthIn(max=700.dp))
-                        Spacer(Modifier.weight(1f))
-                        if (row == source) HomeCounter(nav,row,items)
+        HomeRows(Modifier.weight(1f),scroll,rows.keys.toList()) { row ->
+            val items = rows.getValue(row)
+            val wide = row == Shelf.CONTINUE
+            val initial = remember { if (row == source) (nav.homeIndex(row,items)-2).coerceAtLeast(0) else 0 }
+            val state = rememberLazyListState(initial)
+            Row(Modifier.fillMaxWidth().padding(horizontal=37.dp),verticalAlignment=Alignment.CenterVertically) {
+                Copy(if (row == Shelf.BECAUSE) "Because you watched " + home.reason else row.heading,
+                    18,weight=FontWeight.Bold,modifier=Modifier.widthIn(max=700.dp))
+                Spacer(Modifier.weight(1f))
+                if (row == source) HomeCounter(nav,row,items)
+            }
+            val width = if (wide) 218 else 120
+            val height = if (wide) 122 else 180
+            LazyRow(Modifier.fillMaxWidth().height((height+16).dp),state=state,
+                contentPadding=PaddingValues(horizontal=37.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(13.dp)) {
+                itemsIndexed(items,key={ _, item -> item.key }) { i, item ->
+                    val target = restore && row == source && i == nav.homeIndex(row,items)
+                    if (target) LaunchedEffect(item.key,rowIndex) {
+                        if (source != Shelf.CONTINUE && Shelf.WEEK !in rows && home.failure.isEmpty())
+                            delay(600)
+                        withFrameNanos { }
+                        focus.requestFocus()
+                        restore = false
                     }
-                    val width = if (wide) 218 else 120
-                    val height = if (wide) 122 else 180
-                    LazyRow(Modifier.fillMaxWidth().height((height+16).dp),state=state,
-                        contentPadding=PaddingValues(horizontal=37.dp,vertical=8.dp),
-                        horizontalArrangement=Arrangement.spacedBy(13.dp)) {
-                        itemsIndexed(items,key={ _, item -> item.key }) { i, item ->
-                            val target = restore && row == source && i == nav.homeIndex(row,items)
-                            if (target) LaunchedEffect(item.key,rowIndex) {
-                                if (source != Shelf.CONTINUE && Shelf.WEEK !in rows && home.failure.isEmpty())
-                                    delay(600)
-                                withFrameNanos { }
-                                focus.requestFocus()
-                                restore = false
-                            }
-                            Poster(remember(item) { CatalogItem.Title(item) },Modifier.size(width.dp,height.dp)
-                                .then(if (target) Modifier.focusRequester(focus) else Modifier),
-                                recent[item.key], !item.series && item.catalogKey in watched, wide, focus={
-                                    nav.homeSource = row
-                                    nav.positions[row] = i
-                                    nav.homeKeys[row] = item.catalogKey
-                                    if (row == rows.keys.first() && scroll.canScrollBackward) scope.launch { scroll.scrollToItem(0) }
-                                }) { open(item) }
-                        }
-                        item { Chip("See all  ›", Modifier.size(width.dp,height.dp)) { nav.expanded = row } }
-                    }
+                    Poster(remember(item) { CatalogItem.Title(item) },Modifier.size(width.dp,height.dp)
+                        .then(if (target) Modifier.focusRequester(focus) else Modifier),
+                        recent[item.key], !item.series && item.catalogKey in watched, wide, focus={
+                            nav.homeSource = row
+                            nav.positions[row] = i
+                            nav.homeKeys[row] = item.catalogKey
+                        }) { open(item) }
                 }
+                item { Chip("See all  ›", Modifier.size(width.dp,height.dp).onFocusChanged {
+                    if (it.isFocused) nav.homeSource = row
+                }) { nav.expanded = row } }
             }
         }
     }
