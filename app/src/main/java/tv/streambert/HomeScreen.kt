@@ -1,5 +1,9 @@
 package tv.streambert
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -134,6 +138,20 @@ private fun HomeRows(modifier: Modifier, scroll: LazyListState, shelves: List<Sh
     }
 }
 
+// Recalculate the remaining distance as offscreen rows are measured. Continue
+// Watching has shorter cards than the poster rows, especially noticeable on Up.
+private suspend fun LazyListState.glideToShelf(index: Int) = scroll {
+    val layout = LazyLayoutScrollScope(this@glideToShelf, this)
+    var previous = 0f
+    animate(0f, 1f, animationSpec = tween(220, easing = FastOutSlowInEasing)) { progress, _ ->
+        if (progress > previous) {
+            val fraction = (progress - previous) / (1f - previous)
+            scrollBy(layout.calculateDistanceTo(index) * fraction)
+            previous = progress
+        }
+    }
+}
+
 @Composable
 internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Shelf,List<Film>>,
                        recent: Map<String,WatchProgress>, watched: Set<String>,
@@ -143,8 +161,18 @@ internal fun HomeScreen(api: Tmdb, nav: CatalogNav, home: HomeData, rows: Map<Sh
     val rowIndex = rows.keys.indexOf(source).coerceAtLeast(0)
     val scroll = rememberLazyListState(rowIndex)
     var restore by remember { mutableStateOf(true) }
+    var lastShelf by remember { mutableStateOf(source) }
+    // A new focus target cancels an unfinished glide. Horizontal movement
+    // keeps the same keys, so it never restarts vertical scrolling.
     LaunchedEffect(source,rowIndex) {
-        if (source != null) scroll.scrollToItem(rowIndex)
+        val previous = lastShelf
+        lastShelf = source
+        if (source == null) return@LaunchedEffect
+        if (restore || previous == null || previous == source || previous !in rows) {
+            scroll.scrollToItem(rowIndex)
+        } else {
+            scroll.glideToShelf(rowIndex)
+        }
     }
     Column(Modifier.fillMaxSize()) {
         HomeHeader(api,nav,home,source,rows[source].orEmpty())

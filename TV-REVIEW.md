@@ -1,5 +1,14 @@
 # Streambert TV review
 
+## Local 1.0.8-preview — Build 35
+
+- On Home press Down once, then Up. The shelf should glide under the banner
+  over 220 ms. Try both directions between Continue Watching and a poster row.
+- Hold Down, reverse direction and release. The last focused row should settle
+  without playing earlier transitions in sequence. Left and Right keep it level.
+- Open details and return. The saved row should appear immediately.
+- The vertical sidebar is a separate design study. This APK keeps the top bar.
+
 ## Local 1.0.7-preview — Build 34
 
 - On a series with more seasons than fit onscreen, start at S1 E1. Up, Left,
