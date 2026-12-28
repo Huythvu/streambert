@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TransportTest {
+    @Test fun playerMenuRevealsClippedRowsInBothDirections() {
+        assertEquals(-47, playerMenuScroll(-47, 48, 0, 320))
+        assertEquals(28, playerMenuScroll(300, 48, 0, 320))
+        assertEquals(0, playerMenuScroll(272, 48, 0, 320))
+        assertEquals(20, playerMenuScroll(272, 48, 0, 300))
+        assertEquals(0, playerMenuScroll(0, 360, 0, 320))
+    }
+
     @Test fun liveScrubSeeksOnTapAndThrottlesOnlyHolds() {
         val bar = LiveScrubber()
         assertNull(bar.step(0, 0, true, 0, 900))

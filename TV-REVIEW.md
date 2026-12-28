@@ -1,5 +1,38 @@
 # Streambert TV review
 
+## Local 1.0.9-preview — Build 36
+
+- During playback, open Settings and press Down to Vidrift streams. Press Up
+  repeatedly until Subtitles is selected and fully visible. Repeat while a
+  notice is visible or a subtitle file adds delay controls. Check the same
+  behavior with the longer language list.
+- Keep Vidrift as the default. Vidfast, Vidnest and Aether remain manual
+  unless automatic backups have been explicitly enabled.
+- Before adding a source, verify moving video at 1920 × 1080 across titles
+  and repeated starts. Check for overlays at startup, after seeking and on
+  episode changes. Verify D-pad control, resume and captions on the TV.
+  An advertised quality option alone doesn't establish decoded resolution.
+
+### Provider spot checks
+
+Used a separate test APK with the TV WebView settings on Android 10.
+The emulator updated WebView from 83 to 139 during the run. Candidate
+URLs used the Vidrift player wrapper with the normal navigation restrictions.
+Results describe short startup checks, not provider-wide availability.
+
+- Vidrift played Sintel at 1920 × 1080 with advancing frames. Big Buck Bunny
+  did not start in the first check.
+- Vidfast decoded Sintel at 1920 × 1080 twice on WebView 139. Seek, pause
+  and resume worked on the repeat run. The captured frames had no visible
+  ad, but intermittent overlays were reported on the Sony TV.
+- Vidnest showed no decoded frames for either test title within 18 seconds.
+- Aether reported 1676 × 720 and a duration of 7,819 seconds for Big Buck
+  Bunny (TMDB 10378). Treat this as a likely mismatch.
+- With Sintel (TMDB 45745), [EmbedWave](https://embedwave.cc/) returned
+  HTTP 522, [Stellar](https://stellar.rip/en/api) returned HTTP 403 and
+  [Mapple](https://mappletv.uk/) produced no decoded frames during the check.
+  None qualified for integration.
+
 ## Local 1.0.8-preview — Build 35
 
 - Upgrade a profile that previously had Vidfast, Vidnest or Aether pinned.

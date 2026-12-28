@@ -6,6 +6,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -170,12 +172,30 @@ internal fun Transport(movie: Film, position: Int, duration: Int, paused: Boolea
     }
 }
 
+internal fun playerMenuScroll(offset: Int, height: Int, start: Int, end: Int): Int = when {
+    offset < start || height >= end - start -> offset - start
+    offset + height > end -> offset + height - end
+    else -> 0
+}
+
 @Composable
 internal fun Options(title: String, items: List<String>, cursor: Int, checked: Int = -1, notice: String = "") {
     val state = rememberLazyListState()
-    LaunchedEffect(cursor) {
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == cursor } ||
-            state.layoutInfo.visibleItemsInfo.lastOrNull()?.index == cursor) state.scrollToItem(cursor)
+    LaunchedEffect(cursor, items.size) {
+        if (cursor !in items.indices) return@LaunchedEffect
+        // A changing status message can resize the menu without moving the cursor.
+        snapshotFlow {
+            val info = state.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.index == cursor }
+            when {
+                info.viewportSize.height == 0 -> 0
+                row == null -> null
+                else -> playerMenuScroll(row.offset, row.size, info.viewportStartOffset, info.viewportEndOffset)
+            }
+        }.collect { delta ->
+            if (delta == null) state.scrollToItem(cursor)
+            else if (delta != 0) state.scrollBy(delta.toFloat())
+        }
     }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(.25f)).padding(30.dp), contentAlignment = Alignment.CenterEnd) {
         Column(Modifier.width(310.dp).tvPanel().padding(20.dp),
