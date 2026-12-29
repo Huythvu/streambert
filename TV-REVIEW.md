@@ -1,5 +1,20 @@
 # Streambert TV review
 
+## Local 1.0.10-preview — Build 37
+
+- Manually select Vidfast. Check for pop-ups and overlays at startup,
+  during pause/resume, after a ten-second seek and between episodes.
+  Repeat on the Sony TV. The default provider order is unchanged.
+- In the Android 10 test app with WebView 139, Sintel decoded at 1920 × 1080.
+  A third-party script host was blocked. A synthetic ad overlay and linked
+  image dialog were hidden while the caption container, alert and ordinary
+  dialog stayed visible. The same two test ads were visible under Build 36.
+- Known issue on Vidfast with Sintel in both builds: the English (full)
+  track appeared in the menu but selection reverted to Off.
+- Network rules ship in the APK. The stylesheet uses browser selectors for
+  late inserts. Older engines without :has() only get the simpler element
+  rules. Unmarked overlays and ads embedded in video may still appear.
+
 ## Local 1.0.9-preview — Build 36
 
 - During playback, open Settings and press Down to Vidrift streams. Press Up

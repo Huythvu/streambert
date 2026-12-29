@@ -1,6 +1,6 @@
 package tv.streambert
 
-// Snapshot of desktop index.js BLOCKED_HOSTS. Leave shared Google API and font
+// Desktop index.js BLOCKED_HOSTS plus TV rules. Leave shared Google API and font
 // hosts alone. Match host labels, never substrings in media paths or queries.
 internal object PlayerBlocklist {
     private val exact = setOf(
@@ -46,11 +46,9 @@ internal object PlayerBlocklist {
         "my.rtmark.net",
         "nf.sixmossin.com",
         "openfpcdn.io",
-        "pagead2.googlesyndication.com",
         "pc.alloviewroll.com",
         "pgo99.com",
         "phruk.org",
-        "pl26708123.profitableratecpm.com",
         "preferencenail.com",
         "protrafficinspector.com",
         "realizationnewestfangs.com",
@@ -71,6 +69,27 @@ internal object PlayerBlocklist {
         "www.googletagmanager.com"
     )
     private val domains = setOf(
+        "adsterra.com",
+        "adskeeper.com",
+        "adskeeper.co.uk",
+        "adnxs.com",
+        "adsrvr.org",
+        "exoclick.com",
+        "exosrv.com",
+        "googlesyndication.com",
+        "hilltopads.com",
+        "monetag.com",
+        "popads.net",
+        "popcash.net",
+        "profitableratecpm.com",
+        "propellerads.com",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "trafficjunky.net",
+        "trafficstars.com",
+        "umami.vidfast.vc",
+        "nc313wwmv2z816r5h2.cfd",
+        "ujtz8m15vepr3igye.rest",
         "aarems.org",
         "ads-twitter.com",
         "adsco.re",
@@ -152,13 +171,30 @@ internal object PlayerBlocklist {
         "yadro.ru"
     )
 
+    // Consecutive HLS segments normally share one host. Never cache path decisions.
+    @Volatile private var lastAllowed: String? = null
+
+    // Vidfast plays inline. Reject third-party frame documents, never generic
+    // fetches (the media host can change and WebView omits Sec-Fetch-Dest).
+    fun blocksFrame(provider: MovieProvider, host: String?, accept: String?): Boolean =
+        provider == MovieProvider.VIDFAST &&
+            (accept?.startsWith("text/html", ignoreCase = true) == true ||
+                accept?.startsWith("application/xhtml+xml", ignoreCase = true) == true) &&
+            !host.equals(provider.host, ignoreCase = true) &&
+            host?.endsWith("." + provider.host, ignoreCase = true) != true
+
     fun blocks(host: String?, path: String? = null): Boolean {
-        var name = host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') ?: return false
-        if (name in exact || name == "yt3.ggpht.com" && path?.startsWith("/ytc/") == true) return true
+        if (host == null || host == lastAllowed) return false
+        var name = host.lowercase(java.util.Locale.ROOT).trimEnd('.')
+        if (name == "yt3.ggpht.com") return path?.startsWith("/ytc/") == true
+        if (name in exact) return true
         while (true) {
             if (name in domains) return true
             val dot = name.indexOf('.')
-            if (dot < 0) return false
+            if (dot < 0) {
+                lastAllowed = host
+                return false
+            }
             name = name.substring(dot + 1)
         }
     }

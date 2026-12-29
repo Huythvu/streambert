@@ -677,6 +677,15 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 setDownloadListener { _, _, _, _, _ -> }
                 webChromeClient = object : WebChromeClient() {
                     override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+                    override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+                        result.cancel()
+                        return true
+                    }
+                    override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?,
+                                            result: JsPromptResult): Boolean {
+                        result.cancel()
+                        return true
+                    }
                     override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
                         result.cancel()
                         return true
@@ -686,12 +695,21 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val uri = request.url
                         val host = uri.host
-                        if (!PlayerBlocklist.blocks(host, if (host == "yt3.ggpht.com") uri.path else null)) return null
+                        val blocked = PlayerBlocklist.blocks(host, if (host == "yt3.ggpht.com") uri.path else null) ||
+                            (provider == MovieProvider.VIDFAST && !request.isForMainFrame &&
+                                PlayerBlocklist.blocksFrame(provider, host, request.requestHeaders["Accept"]))
+                        if (!blocked) return null
                         return WebResourceResponse("text/plain", "utf-8", 204, "No Content",
                             emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                     }
                     override fun onPageCommitVisible(view: WebView, url: String) {
-                        if (live) view.control("void 0")
+                        if (live) {
+                            view.evaluateJavascript(PLAYER_AD_STYLE, null)
+                            view.control("void 0")
+                        }
+                    }
+                    override fun onPageFinished(view: WebView, url: String) {
+                        if (live) view.evaluateJavascript(PLAYER_AD_STYLE, null)
                     }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                         request.url.scheme != "https" || PlayerBlocklist.blocks(request.url.host, request.url.path) ||

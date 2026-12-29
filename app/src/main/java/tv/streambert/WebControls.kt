@@ -1,5 +1,32 @@
 package tv.streambert
 
+// One stylesheet per document covers late inserts and seek-time re-renders.
+// On older WebViews without :has(), apply only the leaf rules.
+internal const val PLAYER_AD_STYLE = """
+(function(){
+  if (!document.head || document.getElementById('streambert-ad-style')) return;
+  const style = document.createElement('style');
+  style.id = 'streambert-ad-style';
+  const hide = '{display:none!important;pointer-events:none!important}';
+  const vidfast = location.hostname === 'vidfast.vc';
+  const leaves = ['iframe[title="advertisement" i]', 'iframe[id^="google_ads_iframe"]',
+    'iframe[src*="//googleads.g.doubleclick.net/"]', 'ins.adsbygoogle'];
+  if (vidfast) leaves.push('iframe[title="ad" i]', 'iframe[data-ad-slot]');
+  style.textContent = leaves.join(',') + hide;
+  if (CSS.supports('selector(:has(*))')) {
+    const ads = ['.ad-overlay','.ad-container','.ads-overlay','.ad-banner','.ad-popup',
+      '#ad-overlay','#ad-container','[data-ad-slot]','[aria-label="advertisement" i]'];
+    if (vidfast) ads.push('a[target="_blank"][href^="http"]', '[role="dialog"]:has(a[target="_blank"] img)',
+      '[role="dialog"]:has(iframe[title="advertisement" i])');
+    const protectedNodes = 'video,audio,track,media-captions,.captions,.subtitles,.caption-overlay,' +
+      '[data-captions],[class*="subtitle" i],[class*="caption" i],[role="alert"],[role="status"]';
+    style.textContent += 'html body :is(' + ads.join(',') + '):not(' + protectedNodes +
+      '):not(:has(' + protectedNodes + '))' + hide;
+  }
+  document.head.appendChild(style);
+})()
+"""
+
 // Runs inside the same document as the video we already control. Keep the original video,
 // player logic and text tracks intact. Some players rebuild their toolbar on every seek.
 internal const val TV_VIDEO_CONTROLS = """
