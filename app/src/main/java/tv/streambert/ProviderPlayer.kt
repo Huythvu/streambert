@@ -160,7 +160,7 @@ private const val VIDEO_STATUS = """
    const q=v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
    const frames=q ? q.totalVideoFrames-q.droppedVideoFrames : v.webkitDecodedFrameCount;
    return [v.currentTime,frames,
-     Number.isFinite(v.duration)?Math.floor(v.duration):0,v.paused,false];
+     Number.isFinite(v.duration)?Math.floor(v.duration):0,v.paused,false,v.videoWidth,v.videoHeight];
  }
  return 'ready';
 })()
@@ -190,6 +190,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var cursor by remember { mutableIntStateOf(0) }
     val scrubber = remember { LiveScrubber() }
     var videoReady by remember { mutableStateOf(false) }
+    var resolution by remember { mutableStateOf("") }
     var position by remember { mutableIntStateOf(tracker.target) }
     var duration by remember { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
@@ -204,6 +205,9 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
     var useFile by session.useFile
     val preferences = remember { context.personal("player_settings") }
     var preference by remember { mutableStateOf(preferences.getString("captions", null)) }
+    var vidfastTitle by remember(provider) {
+        mutableStateOf(if (provider == MovieProvider.VIDFAST) preferences.getString("vidfastTrack", null) else null)
+    }
     var audioPreference by remember { mutableStateOf(preferences.getString("audio", null)) }
     var streamChange by remember { mutableIntStateOf(0) }
     var phone by remember { mutableStateOf(false) }
@@ -270,7 +274,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             if (!live || menu == Tool.CC) return@LaunchedEffect
             if (found.isNotEmpty()) {
                 tracks = found
-                val choice = captionChoice(found, if (useFile) "off" else preference)
+                val choice = captionChoice(found, if (useFile) "off" else preference, vidfastTitle)
                 if (choice != null && found.firstOrNull { it.active }?.index != choice) {
                     browser.evaluateJavascript(captionScript(choice)) {
                         if (live && menu != Tool.CC) tracks = parseTracks(it)
@@ -341,19 +345,6 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         streamChoices.isEmpty() -> "No options available on this stream."
                         item == Tool.AUDIO -> "Audio languages depend on the stream."
                         else -> "Wrong video or dub? Try a different stream for this title."
-                    }
-                }
-            }
-        }
-        if (item == Tool.SETTINGS) {
-            browser.evaluateJavascript("""(function(){
-                const v=document.querySelector('video');
-                return v ? [v.videoWidth,v.videoHeight,v.readyState] : [];
-            })()""") { raw ->
-                if (live && menu == Tool.SETTINGS) {
-                    val stats = raw?.removeSurrounding("[", "]")?.split(',')?.mapNotNull { it.toIntOrNull() }
-                    if (stats?.size == 3 && stats[0] > 0) {
-                        notice = "${stats[0]} × ${stats[1]}   ·   " + if (stats[2] >= 3) "Ready" else "Buffering"
                     }
                 }
             }
@@ -445,7 +436,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
             }
             Tool.LANGUAGE -> {
                 preference = subtitleLanguages.keys.elementAt(cursor)
-                preferences.edit().putString("captions", preference).apply()
+                preferences.edit().putString("captions", preference).remove("vidfastTrack").apply()
                 useFile = false
                 reload()
             }
@@ -470,7 +461,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 pendingTrack = scope.launch {
                     browser.evaluateJavascript(captionScript(choice),null)
                     // Provider panels can rerender asynchronously after the click.
-                    delay(350)
+                    delay(if (provider == MovieProvider.VIDFAST) 850L else 350L)
                     val result = withTimeoutOrNull(1500L) {
                         suspendCancellableCoroutine<String?> { cont ->
                             browser.evaluateJavascript(captionScript()) { cont.resumeWith(Result.success(it)) }
@@ -481,12 +472,18 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                         if (choice >= 0 && tracks.none { track -> track.index == choice && track.active } ||
                             choice < 0 && tracks.any { track -> track.active }) {
                             notice = "Could not activate this track. Try another language."
-                            cursor = 0
+                            cursor = cursor.coerceIn(0, tracks.size)
                         } else {
                             useFile = local
                             if (!local) {
-                                preference = tracks.firstOrNull { track -> track.index == choice }?.preference ?: "off"
-                                preferences.edit().putString("captions", preference).apply()
+                                val track = tracks.firstOrNull { it.index == choice }
+                                preference = track?.preference ?: "off"
+                                val edit = preferences.edit().putString("captions", preference)
+                                if (provider == MovieProvider.VIDFAST) {
+                                    vidfastTitle = track?.title
+                                    edit.putString("vidfastTrack", vidfastTitle)
+                                }
+                                edit.apply()
                             }
                             closePanel()
                         }
@@ -554,6 +551,7 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 }
                 if (scrubber.acceptSample(requestedAt)) position = sample.seconds.toInt()
                 if (sample.duration > 0) duration = sample.duration
+                resolution = sample.resolution
                 paused = sample.paused
             }
             when (event) {
@@ -773,8 +771,13 @@ private fun Embed(movie: Film, provider: MovieProvider, tracker: PlaybackTracker
                 Tool.SPEED -> "Playback speed"
                 else -> "Settings"
             }
-            key(title) { Options(title, options, cursor, checked,
-                if (menu == Tool.SETTINGS && useFile && cursor >= options.lastIndex-2) "Subtitle delay   ${offset / 1000.0} s" else notice) }
+            val message = if (menu == Tool.SETTINGS && useFile && cursor >= options.lastIndex-2)
+                "Subtitle delay   ${offset / 1000.0} s" else notice
+            val info = if (menu == Tool.SETTINGS && resolution.isNotEmpty()) {
+                val statusText = if (buffering) "   ·   Buffering" else ""
+                "Resolution   $resolution$statusText" + if (message.isEmpty()) "" else "\n$message"
+            } else message
+            key(title) { Options(title, options, cursor, checked, info) }
             if (menu == Tool.SETTINGS && (cursor in 3..5 || useFile && cursor >= options.lastIndex-2)) {
                 Box(Modifier.fillMaxWidth(.58f).align(Alignment.CenterStart).padding(24.dp),
                     contentAlignment=Alignment.Center) {

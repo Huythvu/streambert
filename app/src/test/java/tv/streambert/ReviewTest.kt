@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewTest {
+    @Test fun vidfastUndeterminedTagsUseTheLanguageLabel() {
+        val tracks = parseTracks("""[{"index":0,"title":"Danish (full)","lang":"und"},
+            {"index":1,"title":"English (full)","lang":"und"},{"index":2,"title":"Custom","lang":"und"}]""")
+        assertEquals("en", tracks[1].preference)
+        assertEquals("custom", tracks[2].preference)
+        assertEquals(1, captionChoice(tracks, "en"))
+        assertEquals(0, captionChoice(tracks, "da"))
+        assertEquals(-1, captionChoice(tracks, "off"))
+        val competing = tracks + CaptionTrack(9, "English", true, "en")
+        assertEquals(1, captionChoice(competing, "en", "English (full)"))
+        assertEquals(9, captionChoice(competing, "en", "Missing"))
+        assertEquals(0, captionChoice(competing, "da", "English (full)"))
+    }
+
     @Test fun streamChoicesKeepTheProviderOrderAndRejectInvalidSelections() {
         val raw = """[{"label":"Japanese","selected":true},{"label":"English"}]"""
         assertEquals(listOf(StreamOption("Japanese",true),StreamOption("English",false)), streamOptions(raw))

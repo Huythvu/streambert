@@ -3,7 +3,9 @@ package tv.streambert
 import java.net.URI
 
 data class FrameSample(val seconds: Double, val frames: Long, val duration: Int = 0,
-                       val paused: Boolean = false, val ended: Boolean = false) {
+                       val paused: Boolean = false, val ended: Boolean = false,
+                       val width: Int = 0, val height: Int = 0) {
+    val resolution get() = if (width > 0 && height > 0) "$width × $height" else ""
     fun advancedFrom(previous: FrameSample) =
         seconds > previous.seconds + 0.1 && frames > previous.frames
 
@@ -11,14 +13,16 @@ data class FrameSample(val seconds: Double, val frames: Long, val duration: Int 
         fun parse(result: String?): FrameSample? {
             if (result == null || !result.startsWith("[")) return null
             val parts = result.removeSurrounding("[", "]").split(',')
-            if (parts.size != 2 && parts.size != 5) return null
+            if (parts.size != 2 && parts.size != 5 && parts.size != 7) return null
             val seconds = parts[0].toDoubleOrNull()?.takeIf { it in 0.0..86400.0 } ?: return null
             val frames = parts[1].toLongOrNull()?.takeIf { it >= 0 } ?: return null
             if (parts.size == 2) return FrameSample(seconds, frames)
             return FrameSample(seconds, frames,
                 parts[2].toIntOrNull()?.takeIf { it in 0..86400 } ?: return null,
                 parts[3].toBooleanStrictOrNull() ?: return null,
-                parts[4].toBooleanStrictOrNull() ?: return null)
+                parts[4].toBooleanStrictOrNull() ?: return null,
+                parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in 1..32768 } ?: 0,
+                parts.getOrNull(6)?.toIntOrNull()?.takeIf { it in 1..32768 } ?: 0)
         }
     }
 }

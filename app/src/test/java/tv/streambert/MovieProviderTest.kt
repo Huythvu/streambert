@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MovieProviderTest {
+    @Test fun resolutionUsesCurrentVideoDimensionsAndToleratesMissingValues() {
+        assertEquals("1920 × 1080", FrameSample.parse("[4,90,600,false,false,1920,1080]")!!.resolution)
+        assertEquals("1280 × 720", FrameSample.parse("[5,110,600,true,false,1280,720]")!!.resolution)
+        assertEquals("", FrameSample.parse("[6,120,600,false,false,0,720]")!!.resolution)
+        assertEquals("", FrameSample.parse("[6,120,600,false,false]")!!.resolution)
+    }
+
     @Test fun onlyCountMovingVideo() {
         val first = FrameSample(1.0, 20)
         assertNull(FrameSample.parse("null"))

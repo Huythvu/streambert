@@ -1,6 +1,6 @@
 # Streambert TV review
 
-## Local 1.0.10-preview — Build 37
+## 1.0.10-preview — Build 37
 
 - Manually select Vidfast. Check for pop-ups and overlays at startup,
   during pause/resume, after a ten-second seek and between episodes.
@@ -9,8 +9,12 @@
   A third-party script host was blocked. A synthetic ad overlay and linked
   image dialog were hidden while the caption container, alert and ordinary
   dialog stayed visible. The same two test ads were visible under Build 36.
-- Known issue on Vidfast with Sintel in both builds: the English (full)
-  track appeared in the menu but selection reverted to Off.
+- On Vidfast with Sintel, select English (full). Verify dialogue at 1:55,
+  switch Off, then reselect and reopen playback. The provider can also
+  list English without the suffix, which failed to load during testing.
+- Open player Settings during playback. Verify a single resolution readout
+  above the menu. It should reflect the current video dimensions as they
+  change, independently of the TV's display resolution.
 - Network rules ship in the APK. The stylesheet uses browser selectors for
   late inserts. Older engines without :has() only get the simpler element
   rules. Unmarked overlays and ads embedded in video may still appear.

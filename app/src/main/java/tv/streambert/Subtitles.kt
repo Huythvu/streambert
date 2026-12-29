@@ -16,7 +16,12 @@ internal fun parseTracks(raw: String?): List<CaptionTrack> = runCatching {
         if (index !in 0..999) return@mapNotNull null
         val language = Locale.forLanguageTag(item.optString("lang")).getDisplayName(Locale.ENGLISH)
         val label = item.optString("title").trim().ifBlank { language }.ifBlank { "Track " + (i+1) }
-        CaptionTrack(index, label.take(70), item.optBoolean("active"), item.optString("lang").take(32))
+        val tag = item.optString("lang").take(32)
+        // Vidfast labels its placeholder tracks "und", including English (full).
+        val code = if (tag.equals("und", true))
+            languageKey(label.substringBefore(" (")).takeIf { it in subtitleLanguages }.orEmpty()
+        else tag
+        CaptionTrack(index, label.take(70), item.optBoolean("active"), code)
     }
 }.getOrDefault(emptyList())
 
@@ -48,6 +53,40 @@ internal fun captionScript(choice: Int? = null): String {
           .filter(x=>x.t.kind==='subtitles'||x.t.kind==='captions');
       }
       const native=captions(v.textTracks);
+      // Vidfast uses empty native tracks to signal its own caption renderer.
+      // Changing mode alone doesn't load cues. Use only a matching subtitle row.
+      if(location.hostname==='vidfast.vc' && v.matches('.vf-video') && native.length){
+        const error=document.querySelector('.vf-notice')?.textContent?.trim()||'';
+        const rows=()=>native.map(({t,index})=>({index,title:t.label,lang:t.language,
+          active:(t.mode==='showing'||t.mode==='hidden') && !error.startsWith(t.label+' could not be loaded')}));
+        const button=document.querySelector('.vf-player .vf-subtitles-button');
+        const chosen=native.find(x=>x.index===pick);
+        if(button && (pick===-1 || chosen)){
+          const label=pick===-1?'Turn off subtitles':chosen.t.label.trim();
+          const menu=()=>Array.from(document.querySelectorAll('[role=dialog] [role=menu]'))
+            .find(m=>Array.from(m.children).some(b=>b.textContent.trim()==='Turn off subtitles'));
+          if(!label || document.__streambertPicking) return rows();
+          document.__streambertPicking=true;
+          const mask=document.createElement('style');
+          mask.textContent='.MuiDialog-root{opacity:0!important;pointer-events:none!important}';
+          document.head.appendChild(mask);
+          const finish=()=>{mask.remove();document.__streambertPicking=false;};
+          setTimeout(finish,1200);
+          if(!menu()) button.click();
+          const select=attempt=>{
+            const list=menu();
+            if(!list && attempt<6) return setTimeout(()=>select(attempt+1),50);
+            if(!list) return;
+            const items=Array.from(list.children).filter(e=>e.matches('[role=menuitem]'));
+            const off=items.findIndex(b=>b.textContent.trim()==='Turn off subtitles');
+            const row=items.find((b,i)=>i>=off && b.textContent.trim()===label);
+            if(off>=0 && row && v.isConnected) row.click();
+            else list.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+          };
+          setTimeout(()=>select(0),25);
+        }
+        return rows();
+      }
       // Vidrift loads cues only when its own subtitle menu selects a track.
       // Only match subtitle labels, never upload, sync, or other player actions.
       if(location.hostname==='embed.vidrift.net'){
@@ -134,9 +173,13 @@ internal class SubtitleFile private constructor(private val cues: List<Cue>) {
     }
 }
 
-internal fun captionChoice(tracks: List<CaptionTrack>, preference: String?): Int? {
+internal fun captionChoice(tracks: List<CaptionTrack>, preference: String?, preferredTitle: String? = null): Int? {
     if (preference == null) return null
     if (preference == "off") return -1
+    // Vidfast can auto-select "English" even when "English (full)" was requested.
+    if (preferredTitle != null) tracks.firstOrNull {
+        it.title == preferredTitle && it.preference == preference
+    }?.let { return it.index }
     // Keep an explicitly selected translation when several tracks share a language.
     tracks.firstOrNull { it.active && it.preference == preference }?.let { return it.index }
     tracks.firstOrNull { it.preference == preference }?.let { return it.index }
