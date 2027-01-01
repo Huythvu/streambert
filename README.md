@@ -1,96 +1,65 @@
-# Streambert
+# Streambert TV
 
-Streambert is an Electron desktop app for Windows, Linux, and macOS. Browse movies, TV shows, and anime, play them through third-party sources, and keep a local library of saved titles, watch history, and downloads.
+Browse movies and shows, save favorites, and pick up where you left off with an Android TV remote. Each profile has its own watchlist, viewing history, and playback settings.
 
-![Streambert home screen with trending titles](screenshots/trending.png)
+**[Download the TV APK](https://github.com/Huythvu/streambert/releases/tag/tv-v1.0.10)** · [All releases](https://github.com/Huythvu/streambert/releases) · [Android source code](https://github.com/Huythvu/streambert/tree/tv/compose-preview/app)
 
-## Get started
+![Whiteout artwork from the Streambert TV offline preview](docs/tv/whiteout.png)
 
-For a packaged app, download an [upstream Streambert release](https://codeberg.org/truelockmc/streambert/releases/latest). These builds may differ from this fork. To run the code in **Huythvu/streambert**, [start from source](#run-from-source).
+*Whiteout, one of the sample titles in Offline preview.*
 
-| Platform | Installation |
+## Install on Android TV or Google TV
+
+1. On a device running Android TV 8.0 or later, download **Streambert-TV-37.apk** from the [1.0.10 preview release](https://github.com/Huythvu/streambert/releases/tag/tv-v1.0.10) under **Assets**. You can also transfer the APK to your TV using a USB drive.
+2. Open the APK with a file manager. If Android asks, allow that file manager to install apps, then choose **Install**.
+3. Launch **Streambert** from the TV's apps menu. To try the remote and browse sample titles before connecting an account, choose **Offline preview**. Playback in this demo uses still images and a simulated timeline. Press **Back** from the demo home screen to return to setup.
+
+## Connect your TV
+
+TMDB supplies the catalog, descriptions, and artwork. You'll need a free TMDB account and an **API Read Access Token** for the live catalog.
+
+1. Connect your phone and TV to the same trusted home network. Choose **Pair with phone** on the TV and scan the QR code with the countdown. Keep that screen open.
+2. On your phone, open [TMDB API settings](https://www.themoviedb.org/settings/api). Copy the long **API Read Access Token** beginning with `eyJ`. The short API key won't work.
+3. Return to the pairing page, paste the token, and tap **Send to TV**. Check that the six digits match on both screens before pressing **Confirm** on the TV.
+
+| Connect your TV | Send subtitles during playback |
+| :---: | :---: |
+| <img src="docs/tv/index.png" width="320" alt="Phone pairing page with the TMDB token field and Send to TV button"> | <img src="docs/tv/subtitles.png" width="320" alt="Phone subtitle page with a file picker and Send to TV button"> |
+
+If the page won't open, check for a guest network or VPN and scan a fresh code. You can also choose **Enter token** on the TV, paste the token with a keyboard, and select **Connect**.
+
+## Watch a movie or episode
+
+Open **Search** or **Browse**, select a poster, and press **Play**. For a series, choose a season and episode first. Return to **Continue Watching** on Home to resume, or open **Library** for your watchlist, favorites, and history.
+
+| Remote button | During web playback |
 | --- | --- |
-| Windows | Run the `.exe` installer. |
-| macOS | Open the universal `.dmg` and drag Streambert into Applications. |
-| Linux (x64) | Install the `.deb`, `.rpm`, or `.pacman` package for your distribution, or make the `.AppImage` executable and run it. |
+| OK | Pause or resume |
+| Left / Right | Skip back or forward 10 seconds with controls hidden |
+| Up | Focus the timeline. Move left or right, then press OK to seek or Back to cancel |
+| Down | Open controls for speed, subtitles, and player settings |
+| Back | Close the controls, then press again to leave playback |
 
-### First launch
+**Subtitles.** Press **Down → CC** to choose an available track. To use your own file, choose **Send from phone**, scan the QR code, and send a UTF-8 SRT or WebVTT file up to 2 MB. The TV clears the file when you leave playback.
 
-1. Open [TMDB API settings](https://www.themoviedb.org/settings/api) and copy the **API Read Access Token**. Look for the long value beginning with `eyJ`. The shorter API key won't work. See the [illustrated TMDB guide](tmdb-tutorial.md) for help.
-2. Paste the token into Streambert's setup screen. Streambert saves it locally. You can change it later in Settings.
-3. Search for a title, open it, and choose a playback source. If a stream is unavailable, try another source. Language options, progress tracking, and download support vary by provider.
+**Playback issues.** Try **Retry** first. If Vidrift still fails, open the player settings and choose **Playback source → Backup sources**. Vidfast, Vidnest, and Aether are available manually by default. Availability, ads, captions, and video quality vary by provider. Only play content you have permission to access.
 
-Choose **Skip for now** to open the app without a token. TMDB catalog features need a valid token and an internet connection. Your saved library and downloaded videos are available offline.
+## Update without losing your library
 
-## Playback and downloads
+Open **Settings → TMDB connection and updates → Updates**. Select **Preview** for preview releases, check for updates, then choose **Download update → Install** and confirm **Update** in Android. Keep the existing signed app installed to preserve profiles and history.
 
-- **Anime** uses AniList metadata and supports sources including HiAnime. With HiAnime selected, you can enable AniSkip to skip openings and endings when timings are available.
-- **Subtitles** require a provider key for search and download. Add a free [Wyzie API key](wyzie-tutorial.md) under **Settings → Subtitles**, or enter a SubDL key to make SubDL the primary provider.
-- **Controls** include keyboard shortcuts and gamepad navigation. You can also customize the home screen and enable autoplay for episodes.
-- **Discord Rich Presence** is off by default. Enable it in Settings with the Discord desktop client running to show what you're watching on your profile.
+## Build the TV app
 
-### Set up video downloads
-
-1. Download the [video downloader release](https://github.com/truelockmc/vid-dl-cli-only/releases/latest) for your operating system and extract the entire archive. Keep the executable and its `_internal` directory together. Make sure [FFmpeg](https://ffmpeg.org/download.html) is available for media processing.
-2. Start playback and open **Download**. When prompted, select the extracted folder containing both the executable and `_internal`. On Linux, check that the binary has execute permission if Streambert can't find it.
-3. Select an available stream and start the download. Open **Downloads** to track progress or play completed files.
-
-<details>
-<summary>More screenshots</summary>
-
-![Series and episode selection](screenshots/series.png)
-![Anime playback](screenshots/anime.png)
-![Subtitle search](screenshots/subs.png)
-![Video download options](screenshots/download.png)
-
-</details>
-
-## Run from source
-
-Use [Node.js](https://nodejs.org/) 22.12 or newer with npm on a desktop system.
+The Android project lives on [tv/compose-preview](https://github.com/Huythvu/streambert/tree/tv/compose-preview). The default branch contains the desktop project. For the TV build, use JDK 17, Android SDK 35, and Build Tools 35.0.0.
 
 ```bash
-git clone https://github.com/Huythvu/streambert.git
+git clone --branch tv/compose-preview https://github.com/Huythvu/streambert.git
 cd streambert
-npm ci
-npm start
+./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-`npm start` builds the React renderer with Vite and launches Electron. For renderer development, run `npm run dev` in a second terminal and reload the app after a rebuild. The watcher only rebuilds files. Restart Electron after changing the main process or preload scripts.
+On Windows use `gradlew.bat`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Use a separate test device for debug builds because their signing key differs from the release key.
 
-### Package the app
+[TV development guide](https://github.com/Huythvu/streambert/blob/tv/compose-preview/TV-PREVIEW.md) · [Phone pairing and privacy](https://github.com/Huythvu/streambert/blob/tv/compose-preview/pairing/README.md) · [GPL-3.0 license](LICENSE)
 
-Run the appropriate command from the project root after installing dependencies. electron-builder writes packages to `dist/`. Use the target operating system for the most straightforward build.
-
-| Target | Command |
-| --- | --- |
-| Windows NSIS installer | `npm run dist:win` |
-| Universal macOS DMG | `npm run dist:mac` |
-| All Linux packages | `npm run dist:linux` |
-| Individual Linux packages | `npm run dist:deb`, `npm run dist:rpm`, `npm run dist:arch`, or `npm run dist:appimage` |
-
-`npm run dist` runs the Linux, Windows, and macOS builds in sequence. It requires a host configured for all three targets.
-
-On Arch Linux, install `libxcrypt-compat` if you encounter a missing `libcrypt.so.1` error. If a package requires `http-parser`, it is available from the AUR.
-
-## Code guide
-
-| Area | Where to start |
-| --- | --- |
-| Electron window and renderer bridge | [index.js](index.js), [preload.js](preload.js) |
-| React app and views | [App.jsx](src/App.jsx), [pages](src/pages), [components](src/components) |
-| Catalog requests and playback sources | [api.js](src/utils/api.js) defines `PLAYER_SOURCES`, TMDB requests, and AniList lookups |
-| Native playback, downloads, and subtitles | [IPC handlers](src/ipc), including [HiAnime](src/ipc/hianime.js) and [downloads](src/ipc/downloads.js) |
-| Interface translations | [Locale files](src/locales) |
-
-## Privacy and responsible use
-
-Streambert stores settings, library data, and viewing progress locally. Catalog requests, playback, subtitle searches, and update checks contact external services. Those services may collect request data. The built-in ad and tracker blocker cannot block every request.
-
-Streambert uses third-party providers and does not host their catalogs. The app is intended for educational and personal use. Only stream or download content you have permission to access, and follow applicable laws.
-
-## Contributing and license
-
-Read the [contributing guidelines](CONTRIBUTING.md) or help translate the upstream app on [Weblate](https://hosted.weblate.org/projects/streambert/).
-
-Streambert is licensed under the [GNU General Public License v3.0](LICENSE).
+Based on [Streambert](https://github.com/truelockmc/streambert). This product uses the TMDB API but is not endorsed or certified by TMDB.
