@@ -1,262 +1,96 @@
-[![Downloads@latest](https://img.shields.io/github/downloads/truelockmc/streambert/latest/total?style=for-the-badge)](https://codeberg.org/truelockmc/streambert/releases/latest/)
-[![Release Version Badge](https://img.shields.io/github/v/release/truelockmc/streambert?style=for-the-badge)](https://github.com/truelockmc/streambert/releases)
-[![Issues Badge](https://img.shields.io/github/issues/truelockmc/streambert?style=for-the-badge)](https://github.com/truelockmc/streambert/issues)
-[![Closed Issues Badge](https://img.shields.io/github/issues-closed/truelockmc/streambert?color=%238256d0&style=for-the-badge)](https://github.com/truelockmc/streambert/issues?q=is%3Aissue+is%3Aclosed)<br>
-
-[![GitHub](https://img.shields.io/badge/GitHub-truelockmc%2Fstreambert-181717?style=for-the-badge&logo=github)](https://github.com/truelockmc/streambert)
-[![Codeberg](https://img.shields.io/badge/Codeberg-truelockmc%2Fstreambert-2185D0?style=for-the-badge&logo=codeberg)](https://codeberg.org/truelockmc/streambert)
-[![AUR Version](https://img.shields.io/aur/version/streambert-bin?style=for-the-badge&logo=archlinux)](https://aur.archlinux.org/packages/streambert-bin)
 # Streambert
-A cross-platform Electron Desktop App to stream and download any Movie, TV Series or Anime in the World. Zero Ads and Tracking[*](#privacy-disclaimer) <br></br>
-<a href="https://trendshift.io/repositories/31115" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/31115" alt="truelockmc%2Fstreambert | Trendshift" width="250" height="55"/></a>
 
-![Logo](public/logo.svg)
+Streambert is an Electron desktop app for Windows, Linux, and macOS. Browse movies, TV shows, and anime, play them through third-party sources, and keep a local library of saved titles, watch history, and downloads.
 
-[Installation](#requirements)
+![Streambert home screen with trending titles](screenshots/trending.png)
 
-## Why Streambert?
-- 🎦 **Streaming:** Stream any Movie, Anime or TV Series from around the World.
-- 📥 **Downloading:** Download anything you want to watch.
-- 📃 **Subtitles:** Download and manage Subtitles.
-- ⚙️ **Customizability:** Customize the Interface and Features to your unique needs.
-- 📚 **Library:** Track what you watched, save stuff you want to watch and manage your Downloads.
-- ✨ **Trending:** Discover new things to Watch every Day.
-- 🛡️ **Privacy:** Completely Ads and Tracker free, forever.
-- ⚡ **Speed:** Stream faster than any Browser can, download with multithreading.
+## Get started
 
-![Explore new Stuff](screenshots/trending.png)
-![Watch TV Series](screenshots/series.png)
-![Watch Movies](screenshots/movie.png)
-![Watch Anime](screenshots/anime.png)
-![Without any Ads or Trackers](screenshots/adblock.png)
-![Customize](screenshots/customize-1.png)
-![Customize](screenshots/customize-2.png)
-![Download Subtitles](screenshots/subs.png)
-![Download Everything](screenshots/download.png)
----
-[![Stargazers](https://reporoster.com/stars/dark/truelockmc/streambert)](https://github.com/truelockmc/streambert/stargazers)
----
-## Streaming
-The Application gets video streams from different hosters/aggregators, see [PLAYER_SOURCES](src/utils/api.js). <br></br>
-It fetches Information for Images, Info Texts, Search and Homepage from [tmdb](https://www.themoviedb.org/).
+For a packaged app, download an [upstream Streambert release](https://codeberg.org/truelockmc/streambert/releases/latest). These builds may differ from this fork. To run the code in **Huythvu/streambert**, [start from source](#run-from-source).
 
----
+| Platform | Installation |
+| --- | --- |
+| Windows | Run the `.exe` installer. |
+| macOS | Open the universal `.dmg` and drag Streambert into Applications. |
+| Linux (x64) | Install the `.deb`, `.rpm`, or `.pacman` package for your distribution, or make the `.AppImage` executable and run it. |
 
-## Downloading
-You can download those Video Streams because the Program sources Links to their .m3u8 Playlist Files ([similar to this Browser Extension](https://addons.mozilla.org/en-US/firefox/addon/m3u8-link-finder/)). <br></br>
-Once you click 'Download' these Links are used to download the Full Movie/TV Episode using [this Program](https://github.com/truelockmc/vid-dl-cli-only). You can then watch them In-App or take the Files on any Storage Medium you want.
+### First launch
 
----
+1. Open [TMDB API settings](https://www.themoviedb.org/settings/api) and copy the **API Read Access Token**. Look for the long value beginning with `eyJ`. The shorter API key won't work. See the [illustrated TMDB guide](tmdb-tutorial.md) for help.
+2. Paste the token into Streambert's setup screen. Streambert saves it locally. You can change it later in Settings.
+3. Search for a title, open it, and choose a playback source. If a stream is unavailable, try another source. Language options, progress tracking, and download support vary by provider.
 
-## Anime
-You can also watch Anime, the App checks if a Movie or Series is an Anime and then sources its Metadata from [AniList](https://anilist.co/) instead of [tmdb](https://www.themoviedb.org/). <br></br>
-Media Files for Animes are scraped from AllManga.to (i stole this mechanic from [ani-cli](https://github.com/pystardust/ani-cli)). The App directly gets .mp4 Files and doesnt evem show you the AllManga website, you can also download these Files, just like any other Content.
+Choose **Skip for now** to open the app without a token. TMDB catalog features need a valid token and an internet connection. Your saved library and downloaded videos are available offline.
 
+## Playback and downloads
 
-## Requirements
+- **Anime** uses AniList metadata and supports sources including HiAnime. With HiAnime selected, you can enable AniSkip to skip openings and endings when timings are available.
+- **Subtitles** require a provider key for search and download. Add a free [Wyzie API key](wyzie-tutorial.md) under **Settings → Subtitles**, or enter a SubDL key to make SubDL the primary provider.
+- **Controls** include keyboard shortcuts and gamepad navigation. You can also customize the home screen and enable autoplay for episodes.
+- **Discord Rich Presence** is off by default. Enable it in Settings with the Discord desktop client running to show what you're watching on your profile.
 
-- [Node.js](https://nodejs.org/) (>=22.12.0) installed (only if you aren't using [prebuilt Binaries](https://codeberg.org/truelockmc/streambert/releases/latest))
-- A free TMDB API Read Access Token ([Guide on how to get one](tmdb-tutorial.md))
-- For downloading, [this Program](https://github.com/truelockmc/vid-dl-cli-only/releases/latest) somewhere on your PC and [ffmpeg](https://ffmpeg.org/download.html) installed
+### Set up video downloads
 
----
-## Installation
-On first launch you'll be prompted to enter your TMDB API key. ([Guide on how to get one](tmdb-tutorial.md))
-It's saved locally, you only need to do this once.
-
-### Linux, Manual (.deb / .AppImage / .pacman)
-
-Download the latest `.deb` `.pacman` or `.AppImage` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page.
-```bash
-# .deb
-sudo dpkg -i streambert_*.deb
-
-# Arch Linux (.pacman)
-sudo pacman -U streambert-*.pacman
-
-# .AppImage (you can also do it with Gearlever)
-chmod +x Streambert-x64.AppImage && ./Streambert-x64.AppImage
-```
-
-### Windows
-
-Download the latest `Streambert Setup *.exe` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page and run it.
-
-### macOS
-Download the latest `Streambert-*-universal.dmg` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page, open it and drag Streambert to your Applications folder.
-
----
-
-
-## Building from Source
-1. Install dependencies:
-```bash
-npm install
-```
-2. Build
-```bash
-npm run dist:win   
-```
-or
-```bash
-npm run dist:linux 
-```
-or (for Arch Linux)
-```bash
-npm run dist:arch
-```
-or (for an AppImage only)
-```bash
-npm run dist:appimage
-```
-or (for a .deb only)
-```bash
-npm run dist:deb
-```
-or (for a .rpm only)
-```bash
-npm run dist:rpm
-```
-or (for macOS)
-```bash
-npm run dist:mac
-```
-or (build all platforms at once)
-```bash
-npm run dist
-```
-
-> [!IMPORTANT]
-> If you are building/installing on Arch Linux and encounter errors, you may need these libraries:
-> - **libcrypt.so.1 error:** `sudo pacman -S libxcrypt-compat`
-> - **http-parser dependency error:** `yay -S http-parser` (from AUR)
-
-## License
-This project is open-source software licensed under the GNU General Public License v3.0 [(GPL-3.0)](LICENSE).
-
-Forks may be created but they MUST stay open-sourced.
-
-## Contributing
-Everyone is welcome to contribute to this project.
-Before contributing please make sure to read the [Contributing Guidelines](CONTRIBUTING.md) and act accordingly.
-
-You can also help translating this app into your language on [weblate](https://hosted.weblate.org/projects/streambert/)!
-
-[![Translation status](https://hosted.weblate.org/widget/streambert/desktop-app/horizontal-auto.svg?sort=percent)](https://hosted.weblate.org/engage/streambert/)
-
-## Privacy Disclaimer
-Streambert itself does not collect ANY data. There is no centralized service which the app relies on.
-However, the streaming sources and github (for downloading updates in-app) may still collect your data.
-
-Streambert has built-in tracker/- and adblocking, but obviously that is not perfect.
-
-## Legal Disclaimer
-
-**IMPORTANT: This application is for educational and personal use only.**
-
-- Streambert does not host, store, or distribute any copyrighted content
-- All content is sourced from third-party providers and websites
-- Users are solely responsible for ensuring they have legal rights to access any content
-- The developer does not endorse or encourage copyright infringement
-- Users must comply with all applicable laws in their jurisdiction
-- Any legal issues should be directed to the actual content providers
-- This app functions as a search engine aggregator only
-- No copyrighted material is stored on my side
-
-## Legal Notice
-
-This application is provided "as is" for educational purposes. The developer:
-- Does not claim ownership of any content
-- Does not profit from copyrighted material in any way
-- Does not control third-party content providers
-- Encourages users to support content creators through legal means
-
-[![RepoStars](https://repostars.dev/api/embed?repo=truelockmc%2Fstreambert&theme=dark)](https://repostars.dev/?repos=truelockmc%2Fstreambert&theme=dark)
+1. Download the [video downloader release](https://github.com/truelockmc/vid-dl-cli-only/releases/latest) for your operating system and extract the entire archive. Keep the executable and its `_internal` directory together. Make sure [FFmpeg](https://ffmpeg.org/download.html) is available for media processing.
+2. Start playback and open **Download**. When prompted, select the extracted folder containing both the executable and `_internal`. On Linux, check that the binary has execute permission if Streambert can't find it.
+3. Select an available stream and start the download. Open **Downloads** to track progress or play completed files.
 
 <details>
-    <summary>Project Structure</summary>
-    
-```
-Project Root
-├── index.html
-├── main.js
-├── package.json
-├── preload.js
-├── vite.config.js
-├── LICENSE
-├── README.md
-├── public
-│   ├── icon.png
-│   ├── installer-sidebar.bmp
-│   └── logo.svg
-├── screenshots
-│   ├── adblock.png
-│   ├── anime.png
-│   ├── api-settings_tmdb.png
-│   ├── application_tmdb.png
-│   ├── download.png
-│   ├── icon.png
-│   ├── movie.png
-│   ├── personal-use_tmdb.png
-│   ├── series.png
-│   ├── setup.png
-│   ├── signup_tmdb.png
-│   ├── subs.png
-│   ├── token_tmdb.png
-│   └── trending.png
-└── src
-    ├── App.jsx
-    ├── main.jsx
-    ├── components
-    │   ├── BlockedStatsModal.jsx
-    │   ├── CloseConfirmModal.jsx
-    │   ├── DownloadModal.jsx
-    │   ├── ErrorBoundary.jsx
-    │   ├── Icons.jsx
-    │   ├── KeyboardShortcutsModal.jsx
-    │   ├── MediaCard.jsx
-    │   ├── SearchModal.jsx
-    │   ├── SetupScreen.jsx
-    │   ├── Sidebar.jsx
-    │   ├── SubtitleDownloaderModal.jsx
-    │   ├── TrailerModal.jsx
-    │   ├── TrendingCarousel.jsx
-    │   ├── UpdateModal.jsx
-    │   └── WindowTitlebar.jsx
-    ├── ipc
-    │   ├── allmanga.js
-    │   ├── blockStats.js
-    │   ├── downloads.js
-    │   ├── player.js
-    │   ├── storage.js
-    │   └── subtitles.js
-    ├── pages
-    │   ├── DownloadsPage.jsx
-    │   ├── HomePage.jsx
-    │   ├── LibraryPage.jsx
-    │   ├── MoviePage.jsx
-    │   ├── SettingsPage.jsx
-    │   └── TVPage.jsx
-    ├── styles
-    │   ├── global.css
-    │   └── fonts
-    │       ├── bebas-neue-regular.woff2
-    │       ├── dm-sans-300.woff2
-    │       ├── dm-sans-500.woff2
-    │       ├── dm-sans-600.woff2
-    │       └── dm-sans-regular.woff2
-    └── utils
-        ├── ageRating.js
-        ├── aniSkip.js
-        ├── api.js
-        ├── appearance.js
-        ├── backup.js
-        ├── episodeMappings.js
-        ├── homeLayout.js
-        ├── storage.js
-        ├── subtitles.js
-        ├── updates.js
-        ├── useBlockedStats.js
-        └── useRatings.js
-```
+<summary>More screenshots</summary>
+
+![Series and episode selection](screenshots/series.png)
+![Anime playback](screenshots/anime.png)
+![Subtitle search](screenshots/subs.png)
+![Video download options](screenshots/download.png)
+
 </details>
+
+## Run from source
+
+Use [Node.js](https://nodejs.org/) 22.12 or newer with npm on a desktop system.
+
+```bash
+git clone https://github.com/Huythvu/streambert.git
+cd streambert
+npm ci
+npm start
+```
+
+`npm start` builds the React renderer with Vite and launches Electron. For renderer development, run `npm run dev` in a second terminal and reload the app after a rebuild. The watcher only rebuilds files. Restart Electron after changing the main process or preload scripts.
+
+### Package the app
+
+Run the appropriate command from the project root after installing dependencies. electron-builder writes packages to `dist/`. Use the target operating system for the most straightforward build.
+
+| Target | Command |
+| --- | --- |
+| Windows NSIS installer | `npm run dist:win` |
+| Universal macOS DMG | `npm run dist:mac` |
+| All Linux packages | `npm run dist:linux` |
+| Individual Linux packages | `npm run dist:deb`, `npm run dist:rpm`, `npm run dist:arch`, or `npm run dist:appimage` |
+
+`npm run dist` runs the Linux, Windows, and macOS builds in sequence. It requires a host configured for all three targets.
+
+On Arch Linux, install `libxcrypt-compat` if you encounter a missing `libcrypt.so.1` error. If a package requires `http-parser`, it is available from the AUR.
+
+## Code guide
+
+| Area | Where to start |
+| --- | --- |
+| Electron window and renderer bridge | [index.js](index.js), [preload.js](preload.js) |
+| React app and views | [App.jsx](src/App.jsx), [pages](src/pages), [components](src/components) |
+| Catalog requests and playback sources | [api.js](src/utils/api.js) defines `PLAYER_SOURCES`, TMDB requests, and AniList lookups |
+| Native playback, downloads, and subtitles | [IPC handlers](src/ipc), including [HiAnime](src/ipc/hianime.js) and [downloads](src/ipc/downloads.js) |
+| Interface translations | [Locale files](src/locales) |
+
+## Privacy and responsible use
+
+Streambert stores settings, library data, and viewing progress locally. Catalog requests, playback, subtitle searches, and update checks contact external services. Those services may collect request data. The built-in ad and tracker blocker cannot block every request.
+
+Streambert uses third-party providers and does not host their catalogs. The app is intended for educational and personal use. Only stream or download content you have permission to access, and follow applicable laws.
+
+## Contributing and license
+
+Read the [contributing guidelines](CONTRIBUTING.md) or help translate the upstream app on [Weblate](https://hosted.weblate.org/projects/streambert/).
+
+Streambert is licensed under the [GNU General Public License v3.0](LICENSE).
