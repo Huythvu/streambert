@@ -1,262 +1,65 @@
-[![Downloads@latest](https://img.shields.io/github/downloads/truelockmc/streambert/latest/total?style=for-the-badge)](https://codeberg.org/truelockmc/streambert/releases/latest/)
-[![Release Version Badge](https://img.shields.io/github/v/release/truelockmc/streambert?style=for-the-badge)](https://github.com/truelockmc/streambert/releases)
-[![Issues Badge](https://img.shields.io/github/issues/truelockmc/streambert?style=for-the-badge)](https://github.com/truelockmc/streambert/issues)
-[![Closed Issues Badge](https://img.shields.io/github/issues-closed/truelockmc/streambert?color=%238256d0&style=for-the-badge)](https://github.com/truelockmc/streambert/issues?q=is%3Aissue+is%3Aclosed)<br>
+# Streambert TV
 
-[![GitHub](https://img.shields.io/badge/GitHub-truelockmc%2Fstreambert-181717?style=for-the-badge&logo=github)](https://github.com/truelockmc/streambert)
-[![Codeberg](https://img.shields.io/badge/Codeberg-truelockmc%2Fstreambert-2185D0?style=for-the-badge&logo=codeberg)](https://codeberg.org/truelockmc/streambert)
-[![AUR Version](https://img.shields.io/aur/version/streambert-bin?style=for-the-badge&logo=archlinux)](https://aur.archlinux.org/packages/streambert-bin)
-# Streambert
-A cross-platform Electron Desktop App to stream and download any Movie, TV Series or Anime in the World. Zero Ads and Tracking[*](#privacy-disclaimer) <br></br>
-<a href="https://trendshift.io/repositories/31115" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/31115" alt="truelockmc%2Fstreambert | Trendshift" width="250" height="55"/></a>
+Browse movies and shows, save favorites, and pick up where you left off with an Android TV remote. Each profile has its own watchlist, viewing history, and playback settings.
 
-![Logo](public/logo.svg)
+**[Download the TV APK](https://github.com/Huythvu/streambert/releases/tag/tv-v1.0.10)** · [All releases](https://github.com/Huythvu/streambert/releases) · [Android source code](https://github.com/Huythvu/streambert/tree/tv/compose-preview/app)
 
-[Installation](#requirements)
+![Whiteout artwork from the Streambert TV offline preview](docs/tv/whiteout.png)
 
-## Why Streambert?
-- 🎦 **Streaming:** Stream any Movie, Anime or TV Series from around the World.
-- 📥 **Downloading:** Download anything you want to watch.
-- 📃 **Subtitles:** Download and manage Subtitles.
-- ⚙️ **Customizability:** Customize the Interface and Features to your unique needs.
-- 📚 **Library:** Track what you watched, save stuff you want to watch and manage your Downloads.
-- ✨ **Trending:** Discover new things to Watch every Day.
-- 🛡️ **Privacy:** Completely Ads and Tracker free, forever.
-- ⚡ **Speed:** Stream faster than any Browser can, download with multithreading.
+*Whiteout, one of the sample titles in Offline preview.*
 
-![Explore new Stuff](screenshots/trending.png)
-![Watch TV Series](screenshots/series.png)
-![Watch Movies](screenshots/movie.png)
-![Watch Anime](screenshots/anime.png)
-![Without any Ads or Trackers](screenshots/adblock.png)
-![Customize](screenshots/customize-1.png)
-![Customize](screenshots/customize-2.png)
-![Download Subtitles](screenshots/subs.png)
-![Download Everything](screenshots/download.png)
----
-[![Stargazers](https://reporoster.com/stars/dark/truelockmc/streambert)](https://github.com/truelockmc/streambert/stargazers)
----
-## Streaming
-The Application gets video streams from different hosters/aggregators, see [PLAYER_SOURCES](src/utils/api.js). <br></br>
-It fetches Information for Images, Info Texts, Search and Homepage from [tmdb](https://www.themoviedb.org/).
+## Install on Android TV or Google TV
 
----
+1. On a device running Android TV 8.0 or later, download **Streambert-TV-37.apk** from the [1.0.10 preview release](https://github.com/Huythvu/streambert/releases/tag/tv-v1.0.10) under **Assets**. You can also transfer the APK to your TV using a USB drive.
+2. Open the APK with a file manager. If Android asks, allow that file manager to install apps, then choose **Install**.
+3. Launch **Streambert** from the TV's apps menu. To try the remote and browse sample titles before connecting an account, choose **Offline preview**. Playback in this demo uses still images and a simulated timeline. Press **Back** from the demo home screen to return to setup.
 
-## Downloading
-You can download those Video Streams because the Program sources Links to their .m3u8 Playlist Files ([similar to this Browser Extension](https://addons.mozilla.org/en-US/firefox/addon/m3u8-link-finder/)). <br></br>
-Once you click 'Download' these Links are used to download the Full Movie/TV Episode using [this Program](https://github.com/truelockmc/vid-dl-cli-only). You can then watch them In-App or take the Files on any Storage Medium you want.
+## Connect your TV
 
----
+TMDB supplies the catalog, descriptions, and artwork. You'll need a free TMDB account and an **API Read Access Token** for the live catalog.
 
-## Anime
-You can also watch Anime, the App checks if a Movie or Series is an Anime and then sources its Metadata from [AniList](https://anilist.co/) instead of [tmdb](https://www.themoviedb.org/). <br></br>
-Media Files for Animes are scraped from AllManga.to (i stole this mechanic from [ani-cli](https://github.com/pystardust/ani-cli)). The App directly gets .mp4 Files and doesnt evem show you the AllManga website, you can also download these Files, just like any other Content.
+1. Connect your phone and TV to the same trusted home network. Choose **Pair with phone** on the TV and scan the QR code with the countdown. Keep that screen open.
+2. On your phone, open [TMDB API settings](https://www.themoviedb.org/settings/api). Copy the long **API Read Access Token** beginning with `eyJ`. The short API key won't work.
+3. Return to the pairing page, paste the token, and tap **Send to TV**. Check that the six digits match on both screens before pressing **Confirm** on the TV.
 
+| Connect your TV | Send subtitles during playback |
+| :---: | :---: |
+| <img src="docs/tv/index.png" width="320" alt="Phone pairing page with the TMDB token field and Send to TV button"> | <img src="docs/tv/subtitles.png" width="320" alt="Phone subtitle page with a file picker and Send to TV button"> |
 
-## Requirements
+If the page won't open, check for a guest network or VPN and scan a fresh code. You can also choose **Enter token** on the TV, paste the token with a keyboard, and select **Connect**.
 
-- [Node.js](https://nodejs.org/) (>=22.12.0) installed (only if you aren't using [prebuilt Binaries](https://codeberg.org/truelockmc/streambert/releases/latest))
-- A free TMDB API Read Access Token ([Guide on how to get one](tmdb-tutorial.md))
-- For downloading, [this Program](https://github.com/truelockmc/vid-dl-cli-only/releases/latest) somewhere on your PC and [ffmpeg](https://ffmpeg.org/download.html) installed
+## Watch a movie or episode
 
----
-## Installation
-On first launch you'll be prompted to enter your TMDB API key. ([Guide on how to get one](tmdb-tutorial.md))
-It's saved locally, you only need to do this once.
+Open **Search** or **Browse**, select a poster, and press **Play**. For a series, choose a season and episode first. Return to **Continue Watching** on Home to resume, or open **Library** for your watchlist, favorites, and history.
 
-### Linux, Manual (.deb / .AppImage / .pacman)
+| Remote button | During web playback |
+| --- | --- |
+| OK | Pause or resume |
+| Left / Right | Skip back or forward 10 seconds with controls hidden |
+| Up | Focus the timeline. Move left or right, then press OK to seek or Back to cancel |
+| Down | Open controls for speed, subtitles, and player settings |
+| Back | Close the controls, then press again to leave playback |
 
-Download the latest `.deb` `.pacman` or `.AppImage` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page.
+**Subtitles.** Press **Down → CC** to choose an available track. To use your own file, choose **Send from phone**, scan the QR code, and send a UTF-8 SRT or WebVTT file up to 2 MB. The TV clears the file when you leave playback.
+
+**Playback issues.** Try **Retry** first. If Vidrift still fails, open the player settings and choose **Playback source → Backup sources**. Vidfast, Vidnest, and Aether are available manually by default. Availability, ads, captions, and video quality vary by provider. Only play content you have permission to access.
+
+## Update without losing your library
+
+Open **Settings → TMDB connection and updates → Updates**. Select **Preview** for preview releases, check for updates, then choose **Download update → Install** and confirm **Update** in Android. Keep the existing signed app installed to preserve profiles and history.
+
+## Build the TV app
+
+The Android project lives on [tv/compose-preview](https://github.com/Huythvu/streambert/tree/tv/compose-preview). The default branch contains the desktop project. For the TV build, use JDK 17, Android SDK 35, and Build Tools 35.0.0.
+
 ```bash
-# .deb
-sudo dpkg -i streambert_*.deb
-
-# Arch Linux (.pacman)
-sudo pacman -U streambert-*.pacman
-
-# .AppImage (you can also do it with Gearlever)
-chmod +x Streambert-x64.AppImage && ./Streambert-x64.AppImage
+git clone --branch tv/compose-preview https://github.com/Huythvu/streambert.git
+cd streambert
+./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-### Windows
+On Windows use `gradlew.bat`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Use a separate test device for debug builds because their signing key differs from the release key.
 
-Download the latest `Streambert Setup *.exe` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page and run it.
+[TV development guide](https://github.com/Huythvu/streambert/blob/tv/compose-preview/TV-PREVIEW.md) · [Phone pairing and privacy](https://github.com/Huythvu/streambert/blob/tv/compose-preview/pairing/README.md) · [GPL-3.0 license](LICENSE)
 
-### macOS
-Download the latest `Streambert-*-universal.dmg` from the [Releases](https://codeberg.org/truelockmc/streambert/releases/latest) page, open it and drag Streambert to your Applications folder.
-
----
-
-
-## Building from Source
-1. Install dependencies:
-```bash
-npm install
-```
-2. Build
-```bash
-npm run dist:win   
-```
-or
-```bash
-npm run dist:linux 
-```
-or (for Arch Linux)
-```bash
-npm run dist:arch
-```
-or (for an AppImage only)
-```bash
-npm run dist:appimage
-```
-or (for a .deb only)
-```bash
-npm run dist:deb
-```
-or (for a .rpm only)
-```bash
-npm run dist:rpm
-```
-or (for macOS)
-```bash
-npm run dist:mac
-```
-or (build all platforms at once)
-```bash
-npm run dist
-```
-
-> [!IMPORTANT]
-> If you are building/installing on Arch Linux and encounter errors, you may need these libraries:
-> - **libcrypt.so.1 error:** `sudo pacman -S libxcrypt-compat`
-> - **http-parser dependency error:** `yay -S http-parser` (from AUR)
-
-## License
-This project is open-source software licensed under the GNU General Public License v3.0 [(GPL-3.0)](LICENSE).
-
-Forks may be created but they MUST stay open-sourced.
-
-## Contributing
-Everyone is welcome to contribute to this project.
-Before contributing please make sure to read the [Contributing Guidelines](CONTRIBUTING.md) and act accordingly.
-
-You can also help translating this app into your language on [weblate](https://hosted.weblate.org/projects/streambert/)!
-
-[![Translation status](https://hosted.weblate.org/widget/streambert/desktop-app/horizontal-auto.svg?sort=percent)](https://hosted.weblate.org/engage/streambert/)
-
-## Privacy Disclaimer
-Streambert itself does not collect ANY data. There is no centralized service which the app relies on.
-However, the streaming sources and github (for downloading updates in-app) may still collect your data.
-
-Streambert has built-in tracker/- and adblocking, but obviously that is not perfect.
-
-## Legal Disclaimer
-
-**IMPORTANT: This application is for educational and personal use only.**
-
-- Streambert does not host, store, or distribute any copyrighted content
-- All content is sourced from third-party providers and websites
-- Users are solely responsible for ensuring they have legal rights to access any content
-- The developer does not endorse or encourage copyright infringement
-- Users must comply with all applicable laws in their jurisdiction
-- Any legal issues should be directed to the actual content providers
-- This app functions as a search engine aggregator only
-- No copyrighted material is stored on my side
-
-## Legal Notice
-
-This application is provided "as is" for educational purposes. The developer:
-- Does not claim ownership of any content
-- Does not profit from copyrighted material in any way
-- Does not control third-party content providers
-- Encourages users to support content creators through legal means
-
-[![RepoStars](https://repostars.dev/api/embed?repo=truelockmc%2Fstreambert&theme=dark)](https://repostars.dev/?repos=truelockmc%2Fstreambert&theme=dark)
-
-<details>
-    <summary>Project Structure</summary>
-    
-```
-Project Root
-├── index.html
-├── main.js
-├── package.json
-├── preload.js
-├── vite.config.js
-├── LICENSE
-├── README.md
-├── public
-│   ├── icon.png
-│   ├── installer-sidebar.bmp
-│   └── logo.svg
-├── screenshots
-│   ├── adblock.png
-│   ├── anime.png
-│   ├── api-settings_tmdb.png
-│   ├── application_tmdb.png
-│   ├── download.png
-│   ├── icon.png
-│   ├── movie.png
-│   ├── personal-use_tmdb.png
-│   ├── series.png
-│   ├── setup.png
-│   ├── signup_tmdb.png
-│   ├── subs.png
-│   ├── token_tmdb.png
-│   └── trending.png
-└── src
-    ├── App.jsx
-    ├── main.jsx
-    ├── components
-    │   ├── BlockedStatsModal.jsx
-    │   ├── CloseConfirmModal.jsx
-    │   ├── DownloadModal.jsx
-    │   ├── ErrorBoundary.jsx
-    │   ├── Icons.jsx
-    │   ├── KeyboardShortcutsModal.jsx
-    │   ├── MediaCard.jsx
-    │   ├── SearchModal.jsx
-    │   ├── SetupScreen.jsx
-    │   ├── Sidebar.jsx
-    │   ├── SubtitleDownloaderModal.jsx
-    │   ├── TrailerModal.jsx
-    │   ├── TrendingCarousel.jsx
-    │   ├── UpdateModal.jsx
-    │   └── WindowTitlebar.jsx
-    ├── ipc
-    │   ├── allmanga.js
-    │   ├── blockStats.js
-    │   ├── downloads.js
-    │   ├── player.js
-    │   ├── storage.js
-    │   └── subtitles.js
-    ├── pages
-    │   ├── DownloadsPage.jsx
-    │   ├── HomePage.jsx
-    │   ├── LibraryPage.jsx
-    │   ├── MoviePage.jsx
-    │   ├── SettingsPage.jsx
-    │   └── TVPage.jsx
-    ├── styles
-    │   ├── global.css
-    │   └── fonts
-    │       ├── bebas-neue-regular.woff2
-    │       ├── dm-sans-300.woff2
-    │       ├── dm-sans-500.woff2
-    │       ├── dm-sans-600.woff2
-    │       └── dm-sans-regular.woff2
-    └── utils
-        ├── ageRating.js
-        ├── aniSkip.js
-        ├── api.js
-        ├── appearance.js
-        ├── backup.js
-        ├── episodeMappings.js
-        ├── homeLayout.js
-        ├── storage.js
-        ├── subtitles.js
-        ├── updates.js
-        ├── useBlockedStats.js
-        └── useRatings.js
-```
-</details>
+Based on [Streambert](https://github.com/truelockmc/streambert). This product uses the TMDB API but is not endorsed or certified by TMDB.
