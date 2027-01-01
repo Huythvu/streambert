@@ -4,9 +4,15 @@ Browse movies and shows, save favorites, and pick up where you left off with an 
 
 **[Download the TV APK](https://github.com/Huythvu/streambert/releases/tag/tv-v1.0.10)** · [All releases](https://github.com/Huythvu/streambert/releases) · [Android source code](https://github.com/Huythvu/streambert/tree/tv/compose-preview/app)
 
-![Whiteout artwork from the Streambert TV offline preview](docs/tv/whiteout.png)
+![Streambert TV home with Whiteout selected and the offline catalog below](docs/tv/home.png)
 
-*Whiteout, one of the sample titles in Offline preview.*
+| Movie details | Watchlist |
+| --- | --- |
+| ![Night Shift synopsis and resume controls](docs/tv/details.png) | ![Saved titles in the offline preview](docs/tv/saved.png) |
+| **Preview player** | **First launch** |
+| ![The Crossing with the timeline and playback controls](docs/tv/preview.png) | ![Connect TMDB, pair a phone, or open Offline preview](docs/tv/setup.png) |
+
+*Rendered from the Android TV app at 1920 × 1080. The sample titles and simulated playback are from Offline preview. Select an image to see it full size.*
 
 ## Install on Android TV or Google TV
 
